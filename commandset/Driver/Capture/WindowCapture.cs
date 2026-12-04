@@ -15,13 +15,14 @@ namespace RevitMCPCommandSet.Driver.Capture
 {
     public sealed class WindowCaptureResult
     {
-        public bool Ok { get; init; }
-        public string ErrorCode { get; init; }
-        public string Message { get; init; }
-        public string MimeType { get; init; } = "image/png";
-        public string PngBase64 { get; init; }
-        public int Width { get; init; }
-        public int Height { get; init; }
+        // Use set (not init) so net48 / Revit 2024 builds without IsExternalInit.
+        public bool Ok { get; set; }
+        public string ErrorCode { get; set; }
+        public string Message { get; set; }
+        public string MimeType { get; set; } = "image/png";
+        public string PngBase64 { get; set; }
+        public int Width { get; set; }
+        public int Height { get; set; }
     }
 
     public static class WindowCapture
