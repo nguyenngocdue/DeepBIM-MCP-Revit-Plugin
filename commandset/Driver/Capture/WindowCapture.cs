@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Runtime.InteropServices;
 using RevitMCPCommandSet.Driver.Native;
 
@@ -101,7 +102,6 @@ namespace RevitMCPCommandSet.Driver.Capture
         private const uint D3D_DRIVER_TYPE_HARDWARE = 1;
         private const uint D3D_DRIVER_TYPE_WARP = 5;
         private const uint D3D11_CREATE_DEVICE_BGRA_SUPPORT = 0x20;
-        private const int DXGI_ERROR_UNSUPPORTED = unchecked((int)0x887A0004);
 
         private static IDirect3DDevice CreateDirect3DDevice()
         {
@@ -192,54 +192,64 @@ namespace RevitMCPCommandSet.Driver.Capture
             Direct3D11CaptureFramePool pool = null;
             GraphicsCaptureSession session = null;
             Direct3D11CaptureFrame frame = null;
+            IDirect3DDevice d3dDevice = null;
             try
             {
                 try { RoInitialize(RO_INIT_MULTITHREADED); } catch { /* already initialized is fine */ }
 
-                IDirect3DDevice d3dDevice = CreateDirect3DDevice();
+                d3dDevice = CreateDirect3DDevice();
                 GraphicsCaptureItem item = CreateItemForWindow(hwnd);
 
-                var waitHandle = new ManualResetEventSlim(false);
-                Direct3D11CaptureFrame capturedFrame = null;
-
-                pool = Direct3D11CaptureFramePool.CreateFreeThreaded(
-                    d3dDevice,
-                    DirectXPixelFormat.B8G8R8A8UIntNormalized,
-                    1,
-                    item.Size);
-
-                pool.FrameArrived += (sender, args) =>
+                using (var waitHandle = new ManualResetEventSlim(false))
                 {
-                    capturedFrame = sender.TryGetNextFrame();
-                    waitHandle.Set();
-                };
+                    Direct3D11CaptureFrame capturedFrame = null;
 
-                session = pool.CreateCaptureSession(item);
-                try { session.IsBorderRequired = false; } catch { /* property not available on all Windows builds */ }
-                session.StartCapture();
+                    pool = Direct3D11CaptureFramePool.CreateFreeThreaded(
+                        d3dDevice,
+                        DirectXPixelFormat.B8G8R8A8UIntNormalized,
+                        1,
+                        item.Size);
 
-                bool signaled = waitHandle.Wait(timeoutMs);
-                if (!signaled || capturedFrame == null)
-                {
-                    RcdRuntime.Log($"WindowCapture timeout: width=? height=? errorCode={CaptureErrorCodes.CaptureFrameTimeout}");
-                    return Fail(CaptureErrorCodes.CaptureFrameTimeout,
-                        $"Timed out waiting for a captured frame after {timeoutMs}ms.");
+                    pool.FrameArrived += (sender, args) =>
+                    {
+                        capturedFrame = sender.TryGetNextFrame();
+                        waitHandle.Set();
+                    };
+
+                    session = pool.CreateCaptureSession(item);
+                    try { session.GetType().GetProperty("IsBorderRequired")?.SetValue(session, false); }
+                    catch { /* property not available on all Windows builds */ }
+                    session.StartCapture();
+
+                    bool signaled = waitHandle.Wait(timeoutMs);
+                    if (!signaled || capturedFrame == null)
+                    {
+                        if (capturedFrame != null)
+                        {
+                            try { capturedFrame.Dispose(); } catch { }
+                            capturedFrame = null;
+                        }
+
+                        RcdRuntime.Log($"WindowCapture timeout: width=? height=? errorCode={CaptureErrorCodes.CaptureFrameTimeout}");
+                        return Fail(CaptureErrorCodes.CaptureFrameTimeout,
+                            $"Timed out waiting for a captured frame after {timeoutMs}ms.");
+                    }
+
+                    frame = capturedFrame;
+                    int width = frame.ContentSize.Width;
+                    int height = frame.ContentSize.Height;
+
+                    string base64 = EncodeFrameToPngBase64(frame);
+
+                    RcdRuntime.Log($"WindowCapture ok: width={width} height={height}");
+                    return new WindowCaptureResult
+                    {
+                        Ok = true,
+                        PngBase64 = base64,
+                        Width = width,
+                        Height = height
+                    };
                 }
-
-                frame = capturedFrame;
-                int width = frame.ContentSize.Width;
-                int height = frame.ContentSize.Height;
-
-                string base64 = EncodeFrameToPngBase64(frame);
-
-                RcdRuntime.Log($"WindowCapture ok: width={width} height={height}");
-                return new WindowCaptureResult
-                {
-                    Ok = true,
-                    PngBase64 = base64,
-                    Width = width,
-                    Height = height
-                };
             }
             catch (Exception ex)
             {
@@ -251,25 +261,28 @@ namespace RevitMCPCommandSet.Driver.Capture
                 try { frame?.Dispose(); } catch { }
                 try { session?.Dispose(); } catch { }
                 try { pool?.Dispose(); } catch { }
+                try { d3dDevice?.Dispose(); } catch { }
             }
         }
 
         private static string EncodeFrameToPngBase64(Direct3D11CaptureFrame frame)
         {
             SoftwareBitmap softwareBitmap = SoftwareBitmap.CreateCopyFromSurfaceAsync(frame.Surface).GetAwaiter().GetResult();
+            SoftwareBitmap bitmapToEncode = softwareBitmap;
+            bool converted = false;
             try
             {
-                SoftwareBitmap bitmap = softwareBitmap;
-                if (bitmap.BitmapPixelFormat != BitmapPixelFormat.Bgra8 || bitmap.BitmapAlphaMode == BitmapAlphaMode.Straight)
+                if (bitmapToEncode.BitmapPixelFormat != BitmapPixelFormat.Bgra8
+                    || bitmapToEncode.BitmapAlphaMode == BitmapAlphaMode.Straight)
                 {
-                    SoftwareBitmap converted = SoftwareBitmap.Convert(bitmap, BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied);
-                    bitmap.Dispose();
-                    bitmap = converted;
+                    bitmapToEncode = SoftwareBitmap.Convert(
+                        softwareBitmap, BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied);
+                    converted = true;
                 }
 
                 using var stream = new InMemoryRandomAccessStream();
                 BitmapEncoder encoder = BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, stream).GetAwaiter().GetResult();
-                encoder.SetSoftwareBitmap(bitmap);
+                encoder.SetSoftwareBitmap(bitmapToEncode);
                 encoder.FlushAsync().GetAwaiter().GetResult();
 
                 var bytes = new byte[stream.Size];
@@ -278,12 +291,15 @@ namespace RevitMCPCommandSet.Driver.Capture
                 reader.LoadAsync((uint)stream.Size).GetAwaiter().GetResult();
                 reader.ReadBytes(bytes);
 
-                bitmap.Dispose();
                 return Convert.ToBase64String(bytes);
             }
             finally
             {
-                softwareBitmap?.Dispose();
+                try { bitmapToEncode?.Dispose(); } catch { }
+                if (converted)
+                {
+                    try { softwareBitmap?.Dispose(); } catch { }
+                }
             }
         }
 #endif
