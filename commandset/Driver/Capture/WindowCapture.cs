@@ -49,13 +49,189 @@ namespace RevitMCPCommandSet.Driver.Capture
 #if NET8_0_OR_GREATER
             return CapturePngBase64(hwnd, timeoutMs);
 #else
-            return Fail(CaptureErrorCodes.CaptureUnsupported,
-                "capture_revit_window requires Revit 2025+ (net8 Windows Graphics Capture).");
+            // Revit 2024 / net48: WGC WinRT projection is not on this TFM — capture the
+            // connected HWND via PrintWindow (same window, still no desktop/ExportImage).
+            return CapturePngBase64ViaPrintWindow(hwnd);
 #endif
         }
 
         private static WindowCaptureResult Fail(string code, string message)
             => new WindowCaptureResult { Ok = false, ErrorCode = code, Message = message };
+
+#if !NET8_0_OR_GREATER
+        // ── GDI PrintWindow path (Revit ≤2024 / net48) ───────────────────────
+
+        private const uint PW_CLIENTONLY = 0x00000001;
+        private const uint PW_RENDERFULLCONTENT = 0x00000002;
+        private const int SRCCOPY = 0x00CC0020;
+        private const int BI_RGB = 0;
+        private const int DIB_RGB_COLORS = 0;
+
+        [DllImport("user32.dll")]
+        private static extern bool PrintWindow(IntPtr hwnd, IntPtr hdcBlt, uint nFlags);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetWindowDC(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        private static extern int ReleaseDC(IntPtr hWnd, IntPtr hDC);
+
+        [DllImport("gdi32.dll")]
+        private static extern IntPtr CreateCompatibleDC(IntPtr hdc);
+
+        [DllImport("gdi32.dll")]
+        private static extern bool DeleteDC(IntPtr hdc);
+
+        [DllImport("gdi32.dll")]
+        private static extern IntPtr CreateCompatibleBitmap(IntPtr hdc, int width, int height);
+
+        [DllImport("gdi32.dll")]
+        private static extern IntPtr SelectObject(IntPtr hdc, IntPtr hgdiobj);
+
+        [DllImport("gdi32.dll")]
+        private static extern bool DeleteObject(IntPtr hObject);
+
+        [DllImport("gdi32.dll")]
+        private static extern bool BitBlt(IntPtr hdcDest, int xDest, int yDest, int width, int height,
+            IntPtr hdcSrc, int xSrc, int ySrc, int rop);
+
+        [DllImport("gdi32.dll")]
+        private static extern int GetDIBits(IntPtr hdc, IntPtr hbmp, uint uStartScan, uint cScanLines,
+            byte[] lpvBits, ref BITMAPINFO lpbi, uint uUsage);
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct BITMAPINFOHEADER
+        {
+            public int biSize;
+            public int biWidth;
+            public int biHeight;
+            public short biPlanes;
+            public short biBitCount;
+            public int biCompression;
+            public int biSizeImage;
+            public int biXPelsPerMeter;
+            public int biYPelsPerMeter;
+            public int biClrUsed;
+            public int biClrImportant;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct BITMAPINFO
+        {
+            public BITMAPINFOHEADER bmiHeader;
+            public int bmiColors;
+        }
+
+        private static WindowCaptureResult CapturePngBase64ViaPrintWindow(IntPtr hwnd)
+        {
+            IntPtr windowDc = IntPtr.Zero;
+            IntPtr memDc = IntPtr.Zero;
+            IntPtr bitmap = IntPtr.Zero;
+            IntPtr oldBitmap = IntPtr.Zero;
+            try
+            {
+                if (!Win32.GetWindowRect(hwnd, out var rect))
+                    return Fail(CaptureErrorCodes.CaptureFailed, "GetWindowRect failed for Revit main window.");
+
+                int width = rect.Right - rect.Left;
+                int height = rect.Bottom - rect.Top;
+                if (width <= 0 || height <= 0)
+                    return Fail(CaptureErrorCodes.CaptureFailed, $"Invalid window size {width}x{height}.");
+
+                windowDc = GetWindowDC(hwnd);
+                if (windowDc == IntPtr.Zero)
+                    return Fail(CaptureErrorCodes.CaptureFailed, "GetWindowDC failed.");
+
+                memDc = CreateCompatibleDC(windowDc);
+                if (memDc == IntPtr.Zero)
+                    return Fail(CaptureErrorCodes.CaptureFailed, "CreateCompatibleDC failed.");
+
+                bitmap = CreateCompatibleBitmap(windowDc, width, height);
+                if (bitmap == IntPtr.Zero)
+                    return Fail(CaptureErrorCodes.CaptureFailed, "CreateCompatibleBitmap failed.");
+
+                oldBitmap = SelectObject(memDc, bitmap);
+
+                // Prefer full composited content when available; fall back to classic PrintWindow.
+                bool printed = PrintWindow(hwnd, memDc, PW_RENDERFULLCONTENT);
+                if (!printed)
+                    printed = PrintWindow(hwnd, memDc, 0);
+                if (!printed)
+                {
+                    // Last resort: BitBlt from the window DC (may be blank if not composited).
+                    if (!BitBlt(memDc, 0, 0, width, height, windowDc, 0, 0, SRCCOPY))
+                        return Fail(CaptureErrorCodes.CaptureFailed, "PrintWindow/BitBlt failed for Revit window.");
+                }
+
+                string base64 = EncodeHbitmapToPngBase64(memDc, bitmap, width, height);
+                RcdRuntime.Log($"WindowCapture(PrintWindow) ok: width={width} height={height}");
+                return new WindowCaptureResult
+                {
+                    Ok = true,
+                    PngBase64 = base64,
+                    Width = width,
+                    Height = height
+                };
+            }
+            catch (Exception ex)
+            {
+                RcdRuntime.Log("WindowCapture(PrintWindow) failed: " + ex.GetType().Name + ": " + ex.Message);
+                return Fail(CaptureErrorCodes.CaptureFailed, ex.Message);
+            }
+            finally
+            {
+                if (memDc != IntPtr.Zero && oldBitmap != IntPtr.Zero)
+                {
+                    try { SelectObject(memDc, oldBitmap); } catch { }
+                }
+                if (bitmap != IntPtr.Zero)
+                {
+                    try { DeleteObject(bitmap); } catch { }
+                }
+                if (memDc != IntPtr.Zero)
+                {
+                    try { DeleteDC(memDc); } catch { }
+                }
+                if (windowDc != IntPtr.Zero)
+                {
+                    try { ReleaseDC(hwnd, windowDc); } catch { }
+                }
+            }
+        }
+
+        private static string EncodeHbitmapToPngBase64(IntPtr hdc, IntPtr hbitmap, int width, int height)
+        {
+            var info = new BITMAPINFO();
+            info.bmiHeader.biSize = Marshal.SizeOf<BITMAPINFOHEADER>();
+            info.bmiHeader.biWidth = width;
+            info.bmiHeader.biHeight = -height; // top-down
+            info.bmiHeader.biPlanes = 1;
+            info.bmiHeader.biBitCount = 32;
+            info.bmiHeader.biCompression = BI_RGB;
+
+            var pixels = new byte[width * height * 4];
+            int lines = GetDIBits(hdc, hbitmap, 0, (uint)height, pixels, ref info, DIB_RGB_COLORS);
+            if (lines == 0)
+                throw new InvalidOperationException("GetDIBits failed while encoding PNG.");
+
+            // BGRA → PNG via WPF (project already has UseWPF on net48).
+            var bitmap = System.Windows.Media.Imaging.BitmapSource.Create(
+                width,
+                height,
+                96,
+                96,
+                System.Windows.Media.PixelFormats.Bgra32,
+                null,
+                pixels,
+                width * 4);
+
+            var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+            encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+            using var ms = new System.IO.MemoryStream();
+            encoder.Save(ms);
+            return Convert.ToBase64String(ms.ToArray());
+        }
+#endif
 
 #if NET8_0_OR_GREATER
 
