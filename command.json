@@ -40,18 +40,6 @@
     { "commandName": "rcd_ui_state", "description": "RCD: status bar, dialogs, foreground, element changes since marker", "assemblyPath": "RevitMCPCommandSet/{VERSION}/RevitMCPCommandSet.dll", "enabled": true },
     { "commandName": "rcd_ui_cancel", "description": "RCD: escape current command, close dialogs, release driver lock", "assemblyPath": "RevitMCPCommandSet/{VERSION}/RevitMCPCommandSet.dll", "enabled": true },
     { "commandName": "rcd_dialog_policy", "description": "RCD: set/clear/list auto-response rules for Revit dialogs", "assemblyPath": "RevitMCPCommandSet/{VERSION}/RevitMCPCommandSet.dll", "enabled": true },
-    { "commandName": "status", "description": "Open document, active view and sheet", "assemblyPath": "RevitMCPCommandSet/{VERSION}/RevitMCPCommandSet.dll", "enabled": true },
-    { "commandName": "list_sheets", "description": "List sheets, optional wildcard on the sheet number", "assemblyPath": "RevitMCPCommandSet/{VERSION}/RevitMCPCommandSet.dll", "enabled": true },
-    { "commandName": "list_sheet_views", "description": "List views placed on one sheet", "assemblyPath": "RevitMCPCommandSet/{VERSION}/RevitMCPCommandSet.dll", "enabled": true },
-    { "commandName": "open_view", "description": "Activate a view or sheet and optionally select elements", "assemblyPath": "RevitMCPCommandSet/{VERSION}/RevitMCPCommandSet.dll", "enabled": true },
-    { "commandName": "capture_view", "description": "Export a view or sheet to a PNG", "assemblyPath": "RevitMCPCommandSet/{VERSION}/RevitMCPCommandSet.dll", "enabled": true },
-    { "commandName": "capture_revit_window", "description": "Capture the Revit main window UI (ribbon, panels, canvas) as a PNG via Windows Graphics Capture", "assemblyPath": "RevitMCPCommandSet/{VERSION}/RevitMCPCommandSet.dll", "enabled": true },
-    { "commandName": "query_elements", "description": "Find elements in a view or the whole model", "assemblyPath": "RevitMCPCommandSet/{VERSION}/RevitMCPCommandSet.dll", "enabled": true },
-    { "commandName": "get_element_details", "description": "Details and parameters of elements by id", "assemblyPath": "RevitMCPCommandSet/{VERSION}/RevitMCPCommandSet.dll", "enabled": true },
-    { "commandName": "set_parameters", "description": "Set parameters on elements", "assemblyPath": "RevitMCPCommandSet/{VERSION}/RevitMCPCommandSet.dll", "enabled": true },
-    { "commandName": "transform_elements", "description": "Move, copy, rotate or mirror elements", "assemblyPath": "RevitMCPCommandSet/{VERSION}/RevitMCPCommandSet.dll", "enabled": true },
-    { "commandName": "change_element_type", "description": "Change the type of elements", "assemblyPath": "RevitMCPCommandSet/{VERSION}/RevitMCPCommandSet.dll", "enabled": true },
-    { "commandName": "create_text_note", "description": "Create a text note in a view", "assemblyPath": "RevitMCPCommandSet/{VERSION}/RevitMCPCommandSet.dll", "enabled": true },
-    { "commandName": "tag_elements", "description": "Tag model elements in a view", "assemblyPath": "RevitMCPCommandSet/{VERSION}/RevitMCPCommandSet.dll", "enabled": true }
+    { "commandName": "capture_revit_window", "description": "Capture the Revit main window UI (ribbon, panels, canvas) as a PNG via Windows Graphics Capture", "assemblyPath": "RevitMCPCommandSet/{VERSION}/RevitMCPCommandSet.dll", "enabled": true }
   ]
 }
