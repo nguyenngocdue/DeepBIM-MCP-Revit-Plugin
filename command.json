@@ -140,7 +140,7 @@
     },
     {
       "commandName": "create_precast_shop_drawing",
-      "description": "Create an assembly-bound precast shop drawing sheet by cloning layout and detailing from a finished family template. Params: panelMark (required), templateSheet, sheetNumber, dryRun.",
+      "description": "Create an assembly-bound precast shop drawing sheet by cloning layout and detailing from a finished family template. Params: panelMark (required unless assemblyId), assemblyId (optional ElementId when duplicate marks exist), templateSheet, sheetNumber, dryRun.",
       "assemblyPath": "RevitMCPCommandSet/{VERSION}/RevitMCPCommandSet.dll",
       "enabled": true
     },

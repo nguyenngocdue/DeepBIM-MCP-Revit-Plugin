@@ -24,8 +24,18 @@ namespace RevitMCPCommandSet.Commands.ShopDrawing
         public override object Execute(JObject parameters, string requestId)
         {
             var panelMark = parameters?.Value<string>("panelMark")?.Trim();
-            if (string.IsNullOrWhiteSpace(panelMark))
-                throw new ArgumentException("Missing required parameter: panelMark");
+            long? assemblyId = null;
+            var assemblyIdToken = parameters?["assemblyId"];
+            if (assemblyIdToken != null && assemblyIdToken.Type != JTokenType.Null)
+            {
+                if (assemblyIdToken.Type == JTokenType.Integer)
+                    assemblyId = assemblyIdToken.Value<long>();
+                else if (long.TryParse(assemblyIdToken.ToString(), out var parsed))
+                    assemblyId = parsed;
+            }
+
+            if (string.IsNullOrWhiteSpace(panelMark) && !assemblyId.HasValue)
+                throw new ArgumentException("Missing required parameter: panelMark (or assemblyId)");
 
             var templateSheet = parameters?.Value<string>("templateSheet");
             var sheetNumber = parameters?.Value<string>("sheetNumber");
@@ -34,7 +44,7 @@ namespace RevitMCPCommandSet.Commands.ShopDrawing
             if (timeoutMs < 5000) timeoutMs = 5000;
             if (timeoutMs > 180000) timeoutMs = 180000;
 
-            _handler.SetParameters(panelMark, templateSheet, sheetNumber, dryRun);
+            _handler.SetParameters(panelMark, templateSheet, sheetNumber, dryRun, assemblyId);
 
             if (!RaiseAndWaitForCompletion(timeoutMs))
                 throw new TimeoutException(

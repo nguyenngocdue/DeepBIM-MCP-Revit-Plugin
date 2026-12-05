@@ -17,16 +17,19 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
         public string TemplateSheet { get; private set; }
         public string SheetNumber { get; private set; }
         public bool DryRun { get; private set; }
+        /// <summary>Optional: pin a specific AssemblyInstance when multiple share the same mark.</summary>
+        public long? AssemblyId { get; private set; }
 
         public object Result { get; private set; }
         public Exception Error { get; private set; }
 
-        public void SetParameters(string panelMark, string templateSheet, string sheetNumber, bool dryRun)
+        public void SetParameters(string panelMark, string templateSheet, string sheetNumber, bool dryRun, long? assemblyId = null)
         {
             PanelMark = panelMark?.Trim();
             TemplateSheet = string.IsNullOrWhiteSpace(templateSheet) ? null : templateSheet.Trim();
             SheetNumber = string.IsNullOrWhiteSpace(sheetNumber) ? null : sheetNumber.Trim();
             DryRun = dryRun;
+            AssemblyId = assemblyId;
             Error = null;
             Result = null;
             _resetEvent.Reset();
@@ -65,11 +68,14 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
 
         private object Run(Document doc)
         {
-            if (string.IsNullOrWhiteSpace(PanelMark))
-                throw new ArgumentException("Missing required parameter: panelMark");
+            if (string.IsNullOrWhiteSpace(PanelMark) && !AssemblyId.HasValue)
+                throw new ArgumentException("Missing required parameter: panelMark (or assemblyId)");
 
-            var assembly = FindAssembly(doc, PanelMark)
-                ?? throw new InvalidOperationException($"Assembly not found for panelMark '{PanelMark}'.");
+            var assembly = ResolveAssembly(doc)
+                ?? throw new InvalidOperationException(
+                    AssemblyId.HasValue
+                        ? $"Assembly not found for assemblyId '{AssemblyId.Value}'."
+                        : $"Assembly not found for panelMark '{PanelMark}'.");
 
             var outputNumber = SheetNumber ?? PanelMark;
             var pick = PickTemplate(doc, assembly, TemplateSheet);
@@ -115,6 +121,26 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
             }
 
             return payload;
+        }
+
+        private AssemblyInstance ResolveAssembly(Document doc)
+        {
+            if (AssemblyId.HasValue)
+            {
+                var el = doc.GetElement(new ElementId(AssemblyId.Value)) as AssemblyInstance;
+                if (el == null) return null;
+                if (!string.IsNullOrWhiteSpace(PanelMark)
+                    && !string.Equals(el.Name, PanelMark, StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(el.AssemblyTypeName, PanelMark, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new InvalidOperationException(
+                        $"assemblyId {AssemblyId.Value} is '{el.Name}' but panelMark was '{PanelMark}'.");
+                }
+                if (string.IsNullOrWhiteSpace(PanelMark))
+                    PanelMark = el.Name;
+                return el;
+            }
+            return FindAssembly(doc, PanelMark);
         }
 
         private static AssemblyInstance FindAssembly(Document doc, string mark)
