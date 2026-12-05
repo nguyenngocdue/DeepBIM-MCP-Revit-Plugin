@@ -12,3 +12,4 @@ server/node_modules/
 # Logs
 *.log
 /installers
+.worktrees/
