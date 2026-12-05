@@ -18,8 +18,8 @@ User asks anything like:
 1. Revit is open with the Winslow (or target) model.
 2. DeepBim-MCP is connected (Revit MCP tools available).
 3. The panel exists as an `AssemblyInstance` with that mark.
-4. **Active KB** at `%APPDATA%\DeepBim-MCP\shop-drawing-kb\active.json` (portable dim patterns). If missing, build/import KB first (`build-shop-drawing-kb.py` or `export`/`import` tools).
-5. **First install / after DLL deploy:** restart Revit so `create_precast_shop_drawing` is registered. Do not use a sidecar DLL with the same assembly name as the main command set (LoadFrom collision).
+4. **Online KB** at `https://revit-mcp.deepbim.app/kb/active.json` (plugin auto-downloads zip to `%APPDATA%\DeepBim-MCP\shop-drawing-kb\`). Optional: call `import_shop_drawing_kb` to inspect the cloud pointer.
+5. **First install / after DLL deploy:** restart Revit so `create_precast_shop_drawing` is registered.
 
 ## Do this (one tool)
 
@@ -34,7 +34,7 @@ Call **`create_precast_shop_drawing`** — do **not** hand-roll `send_code_to_re
 
 ### Recommended flow
 
-1. Confirm active KB (`winslow-precast` / version).
+1. Optional: `import_shop_drawing_kb` to confirm cloud `kbId` / `version`.
 2. Optional: `dryRun: true` to confirm template/family.
 3. Create with an explicit `sheetNumber` for tests (`ZZ-ZONIX-001`), or omit to use `panelMark`.
 4. Tell the user: `sheetNumber`, `templateUsed`, `familyId`, `dimSummary`, **`kbVersion`**, **`kbDim`** (`created` / `failedSlots`).
@@ -55,10 +55,11 @@ create_precast_shop_drawing({
 
 **v1:** Assembly-bound sheet clone — title block + viewports + schedules from a finished family template.
 
-**v2 slice (PLAN AS CAST):** After clone, load portable KB pattern for the mark token (e.g. GFP), wipe bad PLAN dims, place overall H/V dims with sample styles and panel-relative offsets. `PLAN` ≡ `PLAN AS CAST`. CHAIN/RL generative anchors come next.
+**v2 slice (PLAN AS CAST):** After clone, sync online KB → load pattern for mark token → wipe bad PLAN dims → place overall H/V dims.
 
 ## Update KB
 
-- Rebuild from extracts: `sj-projects/.revit-code-test/build-shop-drawing-kb.py`
-- Package lives at `%APPDATA%\DeepBim-MCP\shop-drawing-kb\<kbId>\<version>\`
-- Future MCP: `export_shop_drawing_kb` / `import_shop_drawing_kb` / `kb_learn_from_sheet` / `kb_feedback` (version bump; never silent overwrite)
+- Source package: `sj-projects/.revit-code-test/shop-drawing-kb/1.0.0`
+- Publish to server: `revit-mcp-server/public/kb/` (+ redeploy container)
+- Cloud active: `https://revit-mcp.deepbim.app/kb/active.json`
+- Local cache after sync: `%APPDATA%\DeepBim-MCP\shop-drawing-kb\<kbId>\<version>\`

@@ -24,11 +24,13 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
 
         public static Result Apply(Document doc, ViewSheet sheet, string panelMark)
         {
-            var kb = ShopDrawingKbStore.TryLoadActive();
+            var kb = ShopDrawingKbStore.EnsureActive();
             var result = new Result
             {
                 KbVersion = kb?.Version,
-                Message = kb == null ? "No active shop-drawing KB; skipped generative DIM." : null
+                Message = kb == null
+                    ? "No active shop-drawing KB; skipped generative DIM."
+                    : kb.SyncMessage
             };
             if (kb == null) return result;
 

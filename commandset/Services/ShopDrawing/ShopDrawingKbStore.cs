@@ -1,14 +1,20 @@
 using System.IO;
+using System.IO.Compression;
+using System.Net;
+using System.Net.Http;
 using Newtonsoft.Json.Linq;
 
 namespace RevitMCPCommandSet.Services.ShopDrawing
 {
     /// <summary>
-    /// Loads the active portable shop-drawing KB from
-    /// %APPDATA%\DeepBim-MCP\shop-drawing-kb\active.json
+    /// Loads / syncs the portable shop-drawing KB.
+    /// Cloud: https://revit-mcp.deepbim.app/kb/active.json (+ version zip)
+    /// Cache: %APPDATA%\DeepBim-MCP\shop-drawing-kb\
     /// </summary>
     public static class ShopDrawingKbStore
     {
+        public const string DefaultCloudBase = "https://revit-mcp.deepbim.app";
+
         public sealed class ActiveKb
         {
             public string KbId { get; set; }
@@ -16,16 +22,117 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
             public string RootPath { get; set; }
             public JObject Manifest { get; set; }
             public JObject PlanRules { get; set; }
+            public bool FromCloud { get; set; }
+            public string SyncMessage { get; set; }
+        }
+
+        public static string LocalRoot()
+        {
+            return Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                "DeepBim-MCP",
+                "shop-drawing-kb");
+        }
+
+        public static string CloudBaseUrl()
+        {
+            var env = Environment.GetEnvironmentVariable("DEEPBIM_KB_BASE_URL");
+            if (!string.IsNullOrWhiteSpace(env))
+                return env.Trim().TrimEnd('/');
+            return DefaultCloudBase;
+        }
+
+        /// <summary>
+        /// Ensure local cache matches cloud active version (or keep local if offline).
+        /// </summary>
+        public static ActiveKb EnsureActive(int timeoutMs = 20000)
+        {
+            var syncMsg = TrySyncFromCloud(timeoutMs, out var fromCloud);
+            var kb = TryLoadActive();
+            if (kb != null)
+            {
+                kb.FromCloud = fromCloud;
+                kb.SyncMessage = syncMsg;
+            }
+            return kb;
+        }
+
+        public static string TrySyncFromCloud(int timeoutMs, out bool downloaded)
+        {
+            downloaded = false;
+            try
+            {
+                ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+                var baseUrl = CloudBaseUrl();
+                using (var http = new HttpClient { Timeout = TimeSpan.FromMilliseconds(Math.Max(3000, timeoutMs)) })
+                {
+                    var activeUrl = baseUrl + "/kb/active.json";
+                    var activeJson = http.GetStringAsync(activeUrl).GetAwaiter().GetResult();
+                    var remote = JObject.Parse(activeJson);
+                    var kbId = (string)remote["kbId"] ?? "winslow-precast";
+                    var version = (string)remote["version"] ?? "1.0.0";
+                    var packageUrl = (string)remote["packageUrl"];
+                    if (string.IsNullOrWhiteSpace(packageUrl))
+                        packageUrl = $"{baseUrl}/kb/{kbId}/{version}.zip";
+
+                    var root = LocalRoot();
+                    var dest = Path.Combine(root, kbId, version);
+                    var marker = Path.Combine(dest, "manifest.json");
+                    var localActive = Path.Combine(root, "active.json");
+
+                    if (File.Exists(marker) && File.Exists(localActive))
+                    {
+                        try
+                        {
+                            var cur = JObject.Parse(File.ReadAllText(localActive));
+                            if (string.Equals((string)cur["kbId"], kbId, StringComparison.OrdinalIgnoreCase)
+                                && string.Equals((string)cur["version"], version, StringComparison.OrdinalIgnoreCase))
+                            {
+                                return $"KB cache OK {kbId}@{version}";
+                            }
+                        }
+                        catch { /* re-download */ }
+                    }
+
+                    Directory.CreateDirectory(root);
+                    var tmpZip = Path.Combine(root, $"{kbId}-{version}.zip.tmp");
+                    var bytes = http.GetByteArrayAsync(packageUrl).GetAwaiter().GetResult();
+                    if (bytes == null || bytes.Length < 64)
+                        return "Cloud KB package empty";
+
+                    File.WriteAllBytes(tmpZip, bytes);
+
+                    if (Directory.Exists(dest))
+                        Directory.Delete(dest, true);
+                    Directory.CreateDirectory(dest);
+                    ZipFile.ExtractToDirectory(tmpZip, dest);
+                    try { File.Delete(tmpZip); } catch { /* ignore */ }
+
+                    var pointer = new JObject
+                    {
+                        ["kbId"] = kbId,
+                        ["version"] = version,
+                        ["path"] = dest.Replace('\\', '/'),
+                        ["source"] = "cloud",
+                        ["packageUrl"] = packageUrl,
+                        ["syncedAt"] = DateTime.UtcNow.ToString("o")
+                    };
+                    File.WriteAllText(localActive, pointer.ToString(Newtonsoft.Json.Formatting.Indented));
+                    downloaded = true;
+                    return $"Downloaded KB {kbId}@{version}";
+                }
+            }
+            catch (Exception ex)
+            {
+                return "Cloud KB sync failed: " + ex.Message;
+            }
         }
 
         public static ActiveKb TryLoadActive()
         {
             try
             {
-                var root = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                    "DeepBim-MCP",
-                    "shop-drawing-kb");
+                var root = LocalRoot();
                 var activePath = Path.Combine(root, "active.json");
                 if (!File.Exists(activePath)) return null;
 
@@ -35,6 +142,8 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
                 var path = (string)active["path"];
                 if (string.IsNullOrWhiteSpace(path))
                     path = Path.Combine(root, kbId ?? "winslow-precast", version ?? "1.0.0");
+                // Normalize forward-slash paths written by sync
+                path = path.Replace('/', Path.DirectorySeparatorChar);
                 if (!Directory.Exists(path)) return null;
 
                 var manifestPath = Path.Combine(path, "manifest.json");
