@@ -1,0 +1,262 @@
+[
+  {
+    "id": "family-01",
+    "signature": "LEGEND | PLAN | REO | SCH:COMPONENT_LIST_CAST_IN | SCH:COMPONENT_LIST_ON_SITE | SCH:PANEL_PARAMS | SECTION_A",
+    "sheetCount": 136,
+    "basedOnSheets": [
+      "226B1P060",
+      "226B1P061",
+      "226B1P063",
+      "226B1P066",
+      "226B1P067"
+    ],
+    "titleBlock": "PRECAST PROJECT -  PRECAST SHOP DRAWINGS - A1"
+  },
+  {
+    "id": "family-02",
+    "signature": "LEGEND | PLAN | REO | SCH:COMPONENT_LIST_CAST_IN | SCH:COMPONENT_LIST_ON_SITE | SCH:OTHER | SECTION_A | SECTION_B | SECTION_C | SECTION_D",
+    "sheetCount": 50,
+    "basedOnSheets": [
+      "226B1C189",
+      "226B1C206",
+      "226B1C208",
+      "226B1C209",
+      "226B1C210"
+    ],
+    "titleBlock": "PRECAST PROJECT -  PRECAST SHOP DRAWINGS - A1"
+  },
+  {
+    "id": "family-03",
+    "signature": "LEGENDx2 | PLAN | REO | SCH:COMPONENT_LIST_CAST_IN | SCH:COMPONENT_LIST_ON_SITE | SCH:PANEL_PARAMS | SECTION_A | SECTION_B | SECTION_C",
+    "sheetCount": 35,
+    "basedOnSheets": [
+      "226GFP147",
+      "226GFP148",
+      "226GFP166",
+      "226GFP169",
+      "226GFP170"
+    ],
+    "titleBlock": "PRECAST PROJECT -  PRECAST SHOP DRAWINGS - A1"
+  },
+  {
+    "id": "family-04",
+    "signature": "LEGEND | PLAN | RECESS_DETAIL | REO | SCH:COMPONENT_LIST_CAST_IN | SCH:COMPONENT_LIST_ON_SITE | SCH:PANEL_PARAMS | SECTION_A | SECTION_B | SECTION_C | SECTION_D | SECTION_E | SECTION_F",
+    "sheetCount": 32,
+    "basedOnSheets": [
+      "226GFP006",
+      "226GFP008",
+      "226GFP014",
+      "226L1P014",
+      "226L1P016A"
+    ],
+    "titleBlock": "PRECAST PROJECT -  PRECAST SHOP DRAWINGS - A1"
+  },
+  {
+    "id": "family-05",
+    "signature": "LEGEND | OTHER:FERRULES INSERT NF DETAIL | PLAN | RECESS_DETAIL | REO | SCH:COMPONENT_LIST_CAST_IN | SCH:COMPONENT_LIST_ON_SITE | SCH:PANEL_PARAMS | SECTION_A | SECTION_B | SECTION_C | SECTION_D | SECTION_E | SECTION_F",
+    "sheetCount": 32,
+    "basedOnSheets": [
+      "226L1P018",
+      "226L1P030A",
+      "226L1P032",
+      "226L1P032A",
+      "226L1P100"
+    ],
+    "titleBlock": "PRECAST PROJECT -  PRECAST SHOP DRAWINGS - A1"
+  },
+  {
+    "id": "family-06",
+    "signature": "LEGENDx2 | OTHER:VIEW B | PLAN | REO | SCH:COMPONENT_LIST_CAST_IN | SCH:COMPONENT_LIST_ON_SITE | SCH:PANEL_PARAMS | SECTION_A | SECTION_C",
+    "sheetCount": 31,
+    "basedOnSheets": [
+      "226GFP149",
+      "226GFP150",
+      "226GFP151",
+      "226GFP152",
+      "226GFP153"
+    ],
+    "titleBlock": "PRECAST PROJECT -  PRECAST SHOP DRAWINGS - A1"
+  },
+  {
+    "id": "family-07",
+    "signature": "LEGEND | PLAN | RECESS_DETAIL | REO | SCH:COMPONENT_LIST_CAST_IN | SCH:COMPONENT_LIST_ON_SITE | SCH:PANEL_PARAMS | SECTION_A | SECTION_B | SECTION_C | SECTION_D",
+    "sheetCount": 25,
+    "basedOnSheets": [
+      "226B1P030",
+      "226B1P030A",
+      "226B1P032A",
+      "226B2P041",
+      "226L1P002"
+    ],
+    "titleBlock": "PRECAST PROJECT -  PRECAST SHOP DRAWINGS - A1"
+  },
+  {
+    "id": "family-08",
+    "signature": "LEGEND | PLAN | REO | SCH:COMPONENT_LIST_CAST_IN | SCH:COMPONENT_LIST_ON_SITE | SCH:PANEL_PARAMS | SECTION_A | SECTION_B | SECTION_C | SECTION_D",
+    "sheetCount": 20,
+    "basedOnSheets": [
+      "226L2P041",
+      "226L3P030",
+      "226L3P032",
+      "226L3P035",
+      "226L3P035A"
+    ],
+    "titleBlock": "PRECAST PROJECT -  PRECAST SHOP DRAWINGS - A1"
+  },
+  {
+    "id": "family-09",
+    "signature": "LEGEND | PLAN | REO | SCH:COMPONENT_LIST_CAST_IN | SCH:COMPONENT_LIST_ON_SITE | SCH:OTHER | SECTION_A",
+    "sheetCount": 19,
+    "basedOnSheets": [
+      "226GFC247",
+      "226GFC248",
+      "226GFC249",
+      "226GFC250",
+      "226GFC251"
+    ],
+    "titleBlock": "PRECAST PROJECT -  PRECAST SHOP DRAWINGS - A1"
+  },
+  {
+    "id": "family-10",
+    "signature": "LEGEND | PLAN | REO | SCH:COMPONENT_LIST_CAST_IN | SCH:COMPONENT_LIST_ON_SITE | SCH:PANEL_PARAMS | SECTION_A | SECTION_B",
+    "sheetCount": 17,
+    "basedOnSheets": [
+      "226B1P077",
+      "226B1P081",
+      "226B1P085",
+      "226B1P085A",
+      "226B2P038"
+    ],
+    "titleBlock": "PRECAST PROJECT -  PRECAST SHOP DRAWINGS - A1"
+  },
+  {
+    "id": "family-11",
+    "signature": "LEGEND | PLAN | RECESS_DETAIL | REO | SCH:COMPONENT_LIST_CAST_IN | SCH:COMPONENT_LIST_ON_SITE | SCH:PANEL_PARAMS | SECTION_A | SECTION_B",
+    "sheetCount": 16,
+    "basedOnSheets": [
+      "226B1P019A",
+      "226B2P002",
+      "226B2P006",
+      "226B2P008",
+      "226B2P014"
+    ],
+    "titleBlock": "PRECAST PROJECT -  PRECAST SHOP DRAWINGS - A1"
+  },
+  {
+    "id": "family-12",
+    "signature": "LEGEND | OTHER:VIEW B | PLAN | REO | SCH:COMPONENT_LIST_CAST_IN | SCH:COMPONENT_LIST_ON_SITE | SCH:OTHER | SECTION_A | SECTION_C | SECTION_D",
+    "sheetCount": 14,
+    "basedOnSheets": [
+      "226B1C190",
+      "226B1C192",
+      "226B1C194",
+      "226B1C195",
+      "226B1C196"
+    ],
+    "titleBlock": "PRECAST PROJECT -  PRECAST SHOP DRAWINGS - A1"
+  },
+  {
+    "id": "family-13",
+    "signature": "LEGEND | PLAN | RECESS_DETAIL | REO | SCH:COMPONENT_LIST_CAST_IN | SCH:COMPONENT_LIST_ON_SITE | SCH:PANEL_PARAMS | SECTION_A | SECTION_B | SECTION_C | SECTION_D | SECTION_E",
+    "sheetCount": 10,
+    "basedOnSheets": [
+      "226GFP003",
+      "226L1P094",
+      "226L2P043",
+      "226L2P066",
+      "226L2P094"
+    ],
+    "titleBlock": "PRECAST PROJECT -  PRECAST SHOP DRAWINGS - A1"
+  },
+  {
+    "id": "family-14",
+    "signature": "LEGEND | OTHER:VIEW C | PLAN | RECESS_DETAIL | REO | SCH:COMPONENT_LIST_CAST_IN | SCH:COMPONENT_LIST_ON_SITE | SCH:PANEL_PARAMS | SECTION_A | SECTION_B | SECTION_D",
+    "sheetCount": 9,
+    "basedOnSheets": [
+      "226B1P006",
+      "226B1P008",
+      "226B1P035",
+      "226B1P035A",
+      "226B1P037"
+    ],
+    "titleBlock": "PRECAST PROJECT -  PRECAST SHOP DRAWINGS - A1"
+  },
+  {
+    "id": "family-15",
+    "signature": "LEGEND | OTHER:VIEW B | PLAN | REO | SCH:COMPONENT_LIST_CAST_IN | SCH:COMPONENT_LIST_ON_SITE | SCH:PANEL_PARAMS | SECTION_A | SECTION_C",
+    "sheetCount": 8,
+    "basedOnSheets": [
+      "226B1P044",
+      "226B1P045",
+      "226B1P046",
+      "226B1P047",
+      "226B1P048"
+    ],
+    "titleBlock": "PRECAST PROJECT -  PRECAST SHOP DRAWINGS - A1"
+  },
+  {
+    "id": "family-16",
+    "signature": "LEGENDx2 | PLAN | REO | SCH:COMPONENT_LIST_CAST_IN | SCH:COMPONENT_LIST_ON_SITE | SCH:PANEL_PARAMS | SECTION_A | SECTION_B | SECTION_C | SECTION_D",
+    "sheetCount": 7,
+    "basedOnSheets": [
+      "226L2P148",
+      "226L2P165",
+      "226L2P166",
+      "226L2P169",
+      "226L2P170"
+    ],
+    "titleBlock": "PRECAST PROJECT -  PRECAST SHOP DRAWINGS - A1"
+  },
+  {
+    "id": "family-17",
+    "signature": "LEGEND | OTHER:VIEW C | PLAN | RECESS_DETAILx2 | REO | SCH:COMPONENT_LIST_CAST_IN | SCH:COMPONENT_LIST_ON_SITE | SCH:PANEL_PARAMS | SECTION_A | SECTION_B | SECTION_D",
+    "sheetCount": 6,
+    "basedOnSheets": [
+      "226B1P010",
+      "226B2P013",
+      "226B2P036",
+      "226B2P040",
+      "226B2P042"
+    ],
+    "titleBlock": "PRECAST PROJECT -  PRECAST SHOP DRAWINGS - A1"
+  },
+  {
+    "id": "family-18",
+    "signature": "LEGEND | PLAN | REO | SCH:COMPONENT_LIST_CAST_IN | SCH:COMPONENT_LIST_ON_SITE | SCH:PANEL_PARAMS | SECTION_A | SECTION_B | SECTION_C",
+    "sheetCount": 6,
+    "basedOnSheets": [
+      "226GFP002",
+      "226L3P037",
+      "226L4P031",
+      "226L4P103",
+      "226L4P105"
+    ],
+    "titleBlock": "PRECAST PROJECT -  PRECAST SHOP DRAWINGS - A1"
+  },
+  {
+    "id": "family-19",
+    "signature": "LEGEND | OTHER:FERRULES INSERT NF DETAIL | PLAN | REO | SCH:COMPONENT_LIST_CAST_IN | SCH:COMPONENT_LIST_ON_SITE | SCH:PANEL_PARAMS | SECTION_A | SECTION_B | SECTION_C | SECTION_D | SECTION_E | SECTION_F",
+    "sheetCount": 6,
+    "basedOnSheets": [
+      "226L2P001A",
+      "226L2P011",
+      "226L2P013",
+      "226L2P099",
+      "226L3P001A"
+    ],
+    "titleBlock": "PRECAST PROJECT -  PRECAST SHOP DRAWINGS - A1"
+  },
+  {
+    "id": "family-20",
+    "signature": "LEGENDx2 | PLAN | REO | SCH:COMPONENT_LIST_CAST_IN | SCH:COMPONENT_LIST_ON_SITE | SCH:PANEL_PARAMS | SECTION_A | SECTION_B",
+    "sheetCount": 5,
+    "basedOnSheets": [
+      "226GFP146",
+      "226L2P145",
+      "226L2P146",
+      "226L4P145",
+      "226L4P146"
+    ],
+    "titleBlock": "PRECAST PROJECT -  PRECAST SHOP DRAWINGS - A1"
+  }
+]

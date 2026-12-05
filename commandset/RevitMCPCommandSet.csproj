@@ -37,6 +37,7 @@
     <!-- Revit Command Driver (RCD) data files are embedded so deployment cannot lose them -->
     <ItemGroup>
         <EmbeddedResource Include="Driver\Data\*.json" />
+        <EmbeddedResource Include="ShopDrawing\Data\*.json" />
     </ItemGroup>
 
     <!-- Đọc build-mode.txt: Dev = chỉ copy vào bin; Deploy = copy thêm vào AppData -->
