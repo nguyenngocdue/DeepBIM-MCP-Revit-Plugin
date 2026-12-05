@@ -2,6 +2,7 @@ using Autodesk.Revit.UI;
 using revit_mcp_plugin.Core;
 using revit_mcp_plugin.Utils;
 using System;
+using System.IO;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Shell;
@@ -85,6 +86,23 @@ namespace revit_mcp_plugin.UI
 
             int lastPort = SocketService.GetLastUsedPort();
             PortText.Text = running ? port.ToString() : (lastPort > 0 ? lastPort.ToString() : "—");
+            HttpPortText.Text = SocketService.Instance.HttpPort.ToString();
+
+            string token = SocketService.Instance.HttpToken;
+            if (string.IsNullOrEmpty(token) && File.Exists(SocketService.HttpTokenFilePath))
+            {
+                try { token = File.ReadAllText(SocketService.HttpTokenFilePath).Trim(); } catch { }
+            }
+            if (!string.IsNullOrEmpty(token))
+            {
+                TokenText.Text = token;
+                CopyTokenButton.IsEnabled = true;
+            }
+            else
+            {
+                TokenText.Text = "— (Start to create)";
+                CopyTokenButton.IsEnabled = false;
+            }
 
             if (running)
             {
@@ -108,6 +126,25 @@ namespace revit_mcp_plugin.UI
             }
         }
 
+        private void CopyTokenButton_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                string token = TokenText.Text?.Trim();
+                if (string.IsNullOrEmpty(token) || token.StartsWith("—"))
+                {
+                    AppendLog("No token to copy — Start the server first.");
+                    return;
+                }
+                Clipboard.SetText(token);
+                AppendLog("Token copied to clipboard. Paste it into Zonix → Revit connection.");
+            }
+            catch (Exception ex)
+            {
+                AppendLog($"Copy failed: {ex.Message}");
+            }
+        }
+
         private void StartButton_Click(object sender, RoutedEventArgs e)
         {
             try
@@ -123,7 +160,11 @@ namespace revit_mcp_plugin.UI
 
                 if (service.IsRunning)
                 {
-                    AppendLog($">>> DeepBim-MCP Server is RUNNING on port {service.Port} <<<");
+                    AppendLog($">>> DeepBim-MCP Server is RUNNING on TCP {service.Port} / HTTP {service.HttpPort} <<<");
+                    if (!string.IsNullOrEmpty(service.HttpToken))
+                    {
+                        AppendLog($"Token ready — click Copy (also in %APPDATA%\\DeepBim-MCP\\http-token.txt)");
+                    }
                 }
                 else
                 {

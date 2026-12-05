@@ -47,14 +47,22 @@ namespace revit_mcp_plugin.Core
 
         public bool IsRunning => _isRunning;
         public int Port => _port;
+        public int HttpPort => HTTP_PORT;
+        /// <summary>Current HTTP auth token (created on Start). Empty until Start.</summary>
+        public string HttpToken => _httpToken ?? "";
         private bool _isInitialized;
+        private string _httpToken;
 
         private const int DEFAULT_PORT = 8080;
         private const int MAX_PORT = 8099;
         private const int HTTP_PORT = 9080;
+        private const string HttpTokenHeader = "X-Revit-Token";
         private static readonly string PortFilePath = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
             "DeepBim-MCP", "mcp-port.txt");
+        public static readonly string HttpTokenFilePath = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            "DeepBim-MCP", "http-token.txt");
 
         public void Initialize(UIApplication uiApp)
         {
@@ -120,6 +128,9 @@ namespace revit_mcp_plugin.Core
         {
             try
             {
+                _httpToken = LoadOrCreateHttpToken();
+                _logger.Info($"HTTP token ready at {HttpTokenFilePath}");
+
                 // Use TcpListener to avoid HttpListener permission issues on Windows
                 var tcpHttp = new TcpListener(IPAddress.Any, httpPort);
                 tcpHttp.Start();
@@ -137,6 +148,51 @@ namespace revit_mcp_plugin.Core
             {
                 _logger.Warning($"Failed to start HTTP server on port {httpPort}: {ex.Message}");
             }
+        }
+
+        private static string LoadOrCreateHttpToken()
+        {
+            try
+            {
+                if (File.Exists(HttpTokenFilePath))
+                {
+                    string existing = File.ReadAllText(HttpTokenFilePath).Trim();
+                    if (!string.IsNullOrEmpty(existing) && existing.Length <= 200
+                        && existing.IndexOfAny(new[] { '\r', '\n', '\0' }) < 0)
+                        return existing;
+                }
+            }
+            catch { }
+
+            string token = Convert.ToBase64String(Guid.NewGuid().ToByteArray())
+                .TrimEnd('=')
+                .Replace('+', '-')
+                .Replace('/', '_');
+            try
+            {
+                string dir = Path.GetDirectoryName(HttpTokenFilePath);
+                if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
+                    Directory.CreateDirectory(dir);
+                File.WriteAllText(HttpTokenFilePath, token);
+            }
+            catch { }
+            return token;
+        }
+
+        private bool HasValidHttpToken(string requestText)
+        {
+            if (string.IsNullOrEmpty(_httpToken)) return true;
+            string prefix = HttpTokenHeader + ":";
+            foreach (var raw in requestText.Split('\n'))
+            {
+                var line = raw.TrimEnd('\r');
+                if (line.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                {
+                    string value = line.Substring(prefix.Length).Trim();
+                    return string.Equals(value, _httpToken, StringComparison.Ordinal);
+                }
+            }
+            return false;
         }
 
         private void AcceptHttpConnections(TcpListener tcpHttp)
@@ -196,7 +252,7 @@ namespace revit_mcp_plugin.Core
                     string corsHeaders =
                         "Access-Control-Allow-Origin: *\r\n" +
                         "Access-Control-Allow-Methods: POST, GET, OPTIONS\r\n" +
-                        "Access-Control-Allow-Headers: Content-Type\r\n";
+                        "Access-Control-Allow-Headers: Content-Type, " + HttpTokenHeader + "\r\n";
 
                     string responseBody;
                     int statusCode;
@@ -208,8 +264,15 @@ namespace revit_mcp_plugin.Core
                     }
                     else if (method == "GET")
                     {
-                        responseBody = $"{{\"status\":\"running\",\"port\":{_port},\"httpPort\":{HTTP_PORT}}}";
+                        bool hasTok = !string.IsNullOrEmpty(_httpToken);
+                        responseBody = $"{{\"status\":\"running\",\"port\":{_port},\"httpPort\":{HTTP_PORT},\"hasToken\":{(hasTok ? "true" : "false")}}}";
+                        // Note: never return the token value over HTTP
                         statusCode = 200;
+                    }
+                    else if (method == "POST" && !HasValidHttpToken(requestText))
+                    {
+                        responseBody = "{\"error\":\"unauthorized\",\"message\":\"Missing or wrong " + HttpTokenHeader + " header.\"}";
+                        statusCode = 401;
                     }
                     else if (method == "POST")
                     {
@@ -233,7 +296,11 @@ namespace revit_mcp_plugin.Core
         private void SendHttpResponse(NetworkStream stream, int statusCode, string body, string extraHeaders = "")
         {
             byte[] bodyBytes = Encoding.UTF8.GetBytes(body);
-            string statusText = statusCode == 200 ? "OK" : statusCode == 204 ? "No Content" : statusCode == 405 ? "Method Not Allowed" : "Error";
+            string statusText = statusCode == 200 ? "OK"
+                : statusCode == 204 ? "No Content"
+                : statusCode == 401 ? "Unauthorized"
+                : statusCode == 405 ? "Method Not Allowed"
+                : "Error";
             string response =
                 $"HTTP/1.1 {statusCode} {statusText}\r\n" +
                 "Content-Type: application/json; charset=utf-8\r\n" +
