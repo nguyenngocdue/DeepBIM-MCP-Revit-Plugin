@@ -448,8 +448,8 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
             var toLine = line.Origin - panelCentre;
             var n = (toLine - d * toLine.DotProduct(d));
             n = n.GetLength() < 1e-6 ? view.UpDirection : n.Normalize();
-            double Width(string t) => (t ?? "").Length * 0.62 * textPaperMm * scale / MM;          // model ft
-            var margin = 2.0 * scale / MM;
+            double Width(string t) => (t ?? "").Length * 0.6 * textPaperMm * scale / MM;           // MS Gothic digits, model ft
+            var margin = 0.5 * scale / MM;                                                        // move a number only when it really does not fit
             var level = textPaperMm * 1.6 * scale / MM;    // past Revit's leader threshold: the moved number gets its leader
             // lift inward (between the line and the panel edge) when that band is free, else outward
             var lineK = line.Origin.DotProduct(n);
@@ -509,7 +509,8 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
                         {
                             // lift one text height outward (never inward, never into the next tier)
                             lvl = 1;
-                            delta = n * (level * liftDir);
+                            // diagonal: up and sideways toward the roomier neighbour, so Revit draws the elbow leader
+                            delta = n * (level * liftDir) + d * ((toRight ? 1 : -1) * widths[k] * 0.6);
                         }
                         else
                         {
