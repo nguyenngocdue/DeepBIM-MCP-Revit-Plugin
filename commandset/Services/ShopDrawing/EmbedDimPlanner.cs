@@ -461,7 +461,8 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
                 edgeK = ks.Max();
             }
             var gapInside = lineK - edgeK;                       // > 0 when the line is outside the panel
-            var liftDir = gapInside >= level + textPaperMm * 1.2 * scale / MM ? -1.0 : 1.0;
+            // inward when the lifted number (centre at 1.6 text heights, half a height tall) still clears the panel edge
+            var liftDir = gapInside >= level + textPaperMm * 0.6 * scale / MM ? -1.0 : 1.0;
             var shortFlags = new List<bool>();
             var lens = new List<double>();
             var widths = new List<double>();
