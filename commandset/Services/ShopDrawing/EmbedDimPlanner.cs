@@ -494,15 +494,15 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
                             claimed[nb] += need;
                             delta = d * ((toRight ? 1 : -1) * (lens[k] / 2 + widths[k] / 2 + margin));
                         }
-                        else if (lvl == 0 || room < margin)
+                        else if (lvl == 0)
                         {
-                            // lift one text height outward, never inward and never into the next tier
+                            // lift one text height outward (never inward, never into the next tier)
                             lvl = 1;
                             delta = n * level;
                         }
                         else
                         {
-                            // next short in the run: stay in line, pushed off-centre into what room there is
+                            // the next short in the run stays in line (zigzag with the lifted one), nudged into what room there is
                             lvl = 0;
                             claimed[nb] += room;
                             delta = d * ((toRight ? 1 : -1) * Math.Min(room, lens[k] / 2 + widths[k] / 2 + margin));
@@ -684,7 +684,8 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
                 var bb = fi.get_BoundingBox(null); if (bb == null) continue;
                 var pts = new List<XYZ>();
                 foreach (var cx in new[] { bb.Min.X, bb.Max.X }) foreach (var cy in new[] { bb.Min.Y, bb.Max.Y }) foreach (var cz in new[] { bb.Min.Z, bb.Max.Z }) pts.Add(new XYZ(cx, cy, cz));
-                obstacles.Add((pts.Min(q => q.DotProduct(right)), pts.Max(q => q.DotProduct(right)), pts.Min(q => q.DotProduct(up)), pts.Max(q => q.DotProduct(up))));
+                var pad = 200.0 / MM;   // a chain must keep clear of the component, not just its outline
+                obstacles.Add((pts.Min(q => q.DotProduct(right)) - pad, pts.Max(q => q.DotProduct(right)) + pad, pts.Min(q => q.DotProduct(up)) - pad, pts.Max(q => q.DotProduct(up)) + pad));
             }
             var insideLines = new List<(bool horizontal, double at)>();
             // best inside position for a chain along mdir at row coordinate rowAt: offsets ±1, ±2 x InsideOffset, fewest components in the text band
