@@ -464,6 +464,9 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
             if (reset) foreach (var s in segs) { try { s.ResetTextPosition(); } catch { } }
             if (!shortFlags.Any(x => x)) return false;
             bool moved = false;
+            // free room a neighbour can lend: its length minus its own number (0 when it is short itself)
+            double Free(int k) => k < 0 || k >= segs.Count || shortFlags[k] ? 0 : Math.Max(0, lens[k] - widths[k]);
+            var claimed = new double[segs.Count];   // room already lent by a neighbour
             int i = 0;
             while (i < segs.Count)
             {
@@ -474,14 +477,25 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
                 {
                     var s = segs[k];
                     XYZ delta;
+                    var need = widths[k] + margin;
                     if (k == 0)
                         delta = d * -(lens[k] / 2 + widths[k] / 2 + margin);           // slide out past the first witness
                     else if (k == segs.Count - 1)
                         delta = d * (lens[k] / 2 + widths[k] / 2 + margin);            // slide out past the last witness
+                    else if (Free(k - 1) - claimed[k - 1] >= need || Free(k + 1) - claimed[k + 1] >= need)
+                    {
+                        // slide into the roomier neighbour, just past the shared witness (Revit adds the leader)
+                        var left = Free(k - 1) - claimed[k - 1]; var rightRoom = Free(k + 1) - claimed[k + 1];
+                        var toRight = rightRoom >= left;
+                        var nb = toRight ? k + 1 : k - 1;
+                        claimed[nb] += need;
+                        delta = d * ((toRight ? 1 : -1) * (lens[k] / 2 + widths[k] / 2 + margin));
+                    }
                     else
                     {
-                        lvl = lvl == 1 ? 2 : 1;                                          // lift: level 1, 2, 1, 2 …
-                        delta = n * (level * lvl);
+                        // no room beside: alternate above / below the line inside this tier band, never into the next tier
+                        lvl = lvl >= 0 ? -1 : 1;
+                        delta = n * (level * lvl) + (lvl < 0 ? n * (-0.2 * level) : XYZ.Zero);
                     }
                     try { s.TextPosition = s.TextPosition + delta; moved = true; } catch { }
                 }
