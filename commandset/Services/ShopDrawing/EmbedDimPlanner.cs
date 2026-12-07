@@ -450,7 +450,7 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
             n = n.GetLength() < 1e-6 ? view.UpDirection : n.Normalize();
             double Width(string t) => (t ?? "").Length * 0.62 * textPaperMm * scale / MM;          // model ft
             var margin = 2.0 * scale / MM;
-            var level = textPaperMm * 1.6 * scale / MM;
+            var level = textPaperMm * 1.15 * scale / MM;   // one text height: the number sits right past the line with a short leader
             var shortFlags = new List<bool>();
             var lens = new List<double>();
             var widths = new List<double>();
@@ -482,20 +482,31 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
                         delta = d * -(lens[k] / 2 + widths[k] / 2 + margin);           // slide out past the first witness
                     else if (k == segs.Count - 1)
                         delta = d * (lens[k] / 2 + widths[k] / 2 + margin);            // slide out past the last witness
-                    else if (Free(k - 1) - claimed[k - 1] >= need || Free(k + 1) - claimed[k + 1] >= need)
-                    {
-                        // slide into the roomier neighbour, just past the shared witness (Revit adds the leader)
-                        var left = Free(k - 1) - claimed[k - 1]; var rightRoom = Free(k + 1) - claimed[k + 1];
-                        var toRight = rightRoom >= left;
-                        var nb = toRight ? k + 1 : k - 1;
-                        claimed[nb] += need;
-                        delta = d * ((toRight ? 1 : -1) * (lens[k] / 2 + widths[k] / 2 + margin));
-                    }
                     else
                     {
-                        // no room beside: alternate above / below the line inside this tier band, never into the next tier
-                        lvl = lvl >= 0 ? -1 : 1;
-                        delta = n * (level * lvl) + (lvl < 0 ? n * (-0.2 * level) : XYZ.Zero);
+                        var left = Free(k - 1) - claimed[k - 1]; var rightRoom = Free(k + 1) - claimed[k + 1];
+                        var toRight = rightRoom >= left;
+                        var room = Math.Max(left, rightRoom);
+                        var nb = toRight ? k + 1 : k - 1;
+                        if (room >= need)
+                        {
+                            // slide into the roomier neighbour, just past the shared witness (Revit adds the leader)
+                            claimed[nb] += need;
+                            delta = d * ((toRight ? 1 : -1) * (lens[k] / 2 + widths[k] / 2 + margin));
+                        }
+                        else if (lvl == 0 || room < margin)
+                        {
+                            // lift one text height outward, never inward and never into the next tier
+                            lvl = 1;
+                            delta = n * level;
+                        }
+                        else
+                        {
+                            // next short in the run: stay in line, pushed off-centre into what room there is
+                            lvl = 0;
+                            claimed[nb] += room;
+                            delta = d * ((toRight ? 1 : -1) * Math.Min(room, lens[k] / 2 + widths[k] / 2 + margin));
+                        }
                     }
                     try { s.TextPosition = s.TextPosition + delta; moved = true; } catch { }
                 }
@@ -683,9 +694,11 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
                 var band = (4.0 * 1.6) * scaleK / MM;   // text band above the line
                 var offs = rules.InsideOffsetMm * scaleK / MM;
                 double best = rowAt + offs; int bestScore = int.MaxValue;
-                foreach (var k in new[] { 1.0, -1.0, 2.0, -2.0 })
+                var inLo = horizontal ? vMin : hMin; var inHi = horizontal ? vMax : hMax;
+                foreach (var k in new[] { 1.0, -1.0, 2.0, -2.0, 3.0, -3.0, 4.0, -4.0, 5.0, -5.0 })
                 {
                     var at = rowAt + k * offs;
+                    if (at + band > inHi - 100 / MM || at < inLo + 100 / MM) continue;   // stay inside the panel outline
                     double lo = Math.Min(at, at + band), hi = Math.Max(at, at + band);
                     int score = 0;
                     foreach (var o in obstacles)
@@ -695,6 +708,7 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
                         if (b1 >= lo - 5 / MM && b0 <= hi + 5 / MM) score++;
                     }
                     foreach (var l in insideLines) if (l.horizontal == horizontal && Math.Abs(l.at - at) * MM < 300) score += 3;
+                    score = score * 10 + (int)Math.Abs(k);   // fewest components first, then nearest the row
                     if (score < bestScore) { bestScore = score; best = at; }
                 }
                 insideLines.Add((horizontal, best));
