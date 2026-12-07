@@ -71,7 +71,7 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
                 new ViewRole { Name = "INSERT_DETAIL", Match = "RECESS|FERRULE|DETAIL", Classes = new List<string> { "FERRULE" }, Outline = false, FerruleListUneven = true }
             };
             /// <summary>processing order = tier order (inner → outer) on a shared side</summary>
-            public List<string> ClassOrder { get; set; } = new List<string> { "GROUT", "VOIDTUBE", "LIFTER", "COUPLER", "FERRULE", "BRACE", "CP", "CENTREMARK" };
+            public List<string> ClassOrder { get; set; } = new List<string> { "GROUT", "VOIDTUBE", "BRACE", "CP", "COUPLER", "LIFTER", "FERRULE", "CENTREMARK" };   // vertical sides: brace single, plates (dense), couplers, then lifters outward
 
             public static Dictionary<string, List<string>> DefaultClassPatterns()
             {
