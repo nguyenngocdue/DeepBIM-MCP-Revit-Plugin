@@ -82,7 +82,7 @@ Read `kbDim.embedDims[]` (per view: `created` with `texts`, `skipped`, `failed`)
 ## Dimension one open view (no sheet)
 
 - `dimension_panel_view { viewId?, wipe?, role? }` — dims the active (or given) panel view by the same rules; `wipe: true` clears the view first.
-- `tidy_dimension_texts { viewId?, reset?, textStaggerMm? }` — re-lays numbers that touch (end numbers slide past the witness, interior ones lift with a leader), for generated and hand dims alike.
+- `tidy_dimension_texts { viewId?, reset?, textStaggerMm? }` — re-lays numbers the way the drafters do (a number that fits stays; cramped runs alternate across the dimension line with no leader; a cramped chain-end number slides past the witness; nothing lifted into the next tier), for generated and hand dims alike.
 - Agent loop: health → dimension → capture the view → numbers touching? tidy (or re-run with `wipe` and larger `textStaggerMm`) → report `dims`, `skipped`, `failed` + the picture. When the user shows a different habit, change `embed-rules.json` (sides, classOrder, notch depth, textStaggerMm) instead of moving dims by hand so every later panel follows.
 - Zonix tools: `wf_revit-dimension-active-view`, `wf_revit-tidy-dimension-texts`, `wf_create-precast-shop-drawing` (saved Revit connection; the user picks it in the editor and releases).
 
