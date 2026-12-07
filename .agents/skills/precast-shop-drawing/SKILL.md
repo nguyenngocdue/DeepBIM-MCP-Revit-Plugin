@@ -71,7 +71,7 @@ create_precast_shop_drawing({
 | **FERRULE inserts** (M16/M20) | row of **≥ 4 at an even pitch** → `edge \| N @ pitch \| edge` (ElementIQ, e.g. `150 \| 12 @ 200 \| 171`); uneven rows are not chained; `ferruleInsertChains: false` turns this off |
 | **Panel** | overall H on TOP (`6.0 MS GOTHIC SHOP`), overall V on LEFT; profile chains through step faces per side; chamfer slivers as `30 \| 6612` |
 
-- Tiers stack outward 300 mm + 300 mm per tier at 1:30 (scaled by view scale); after 3 chains on a side the next goes to the emptier side.
+- Tiers stack outward 300 mm + 300 mm per tier at 1:30 (scaled by view scale). Order on a side: the densest chain (plates, many short segments) innermost, then the brace single dim, couplers, lifters; overall outermost. After 3 chains on a side the next goes to the emptier side.
 - Family references: the reference the project already uses for that family symbol and axis is preferred (learned from existing dims), then family centre planes by orientation, then a family line through the centre.
 - A sloped / chamfered panel edge has no perpendicular face → the chain stays open at that end (reported as `panel_edges: … TOP`).
 - Styles: `4.0 MS GOTHIC SHOP` for everything, `6.0 MS GOTHIC SHOP` for the overall; falls back to the un-CUT / any SHOP style when missing.
