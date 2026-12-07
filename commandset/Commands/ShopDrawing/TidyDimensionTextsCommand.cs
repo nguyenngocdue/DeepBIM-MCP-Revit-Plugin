@@ -55,18 +55,18 @@ namespace RevitMCPCommandSet.Commands.ShopDrawing
                 var rules = EmbedDimPlanner.Rules.Load(ShopDrawingKbStore.TryLoadActive());
                 if (StaggerMm.HasValue) rules.TextStaggerMm = StaggerMm.Value;
                 // panel centre: the assembly's wall if any, else the view's crop / bbox centre
-                XYZ centre = null;
+                XYZ centre = null; BoundingBoxXYZ box = null;
                 var asmId = view.AssociatedAssemblyInstanceId;
                 if (asmId != null && asmId != ElementId.InvalidElementId && doc.GetElement(asmId) is AssemblyInstance asm)
                 {
-                    foreach (var id in asm.GetMemberIds()) { if (doc.GetElement(id) is Wall w) { var bb = w.get_BoundingBox(null); if (bb != null) { centre = (bb.Min + bb.Max) * 0.5; break; } } }
+                    foreach (var id in asm.GetMemberIds()) { if (doc.GetElement(id) is Wall w) { var bb = w.get_BoundingBox(null); if (bb != null) { centre = (bb.Min + bb.Max) * 0.5; box = bb; break; } } }
                 }
                 if (centre == null) { var vb = view.get_BoundingBox(null) ?? view.CropBox; centre = vb == null ? XYZ.Zero : (vb.Min + vb.Max) * 0.5; }
                 int changed;
                 using (var t = new Transaction(doc, "Tidy dimension texts"))
                 {
                     t.Start();
-                    changed = EmbedDimPlanner.TidyTexts(doc, view, centre, rules, Reset);
+                    changed = EmbedDimPlanner.TidyTexts(doc, view, centre, rules, Reset, null, box);
                     t.Commit();
                 }
                 Result = new { success = true, view = view.Name, viewId = (int)view.Id.Value, changed, textStaggerMm = rules.TextStaggerMm };

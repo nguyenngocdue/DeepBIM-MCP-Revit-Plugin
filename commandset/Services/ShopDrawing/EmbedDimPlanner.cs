@@ -43,7 +43,7 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
             public bool CutLegs { get; set; } = true;
             /// <summary>Classes whose chains use the CUT type. Tube chains and outline dims keep the plain shop type: their witness
             /// lines run to the element and a fixed 6 mm leg can flip to the wrong side of the line.</summary>
-            public List<string> CutLegsClasses { get; set; } = new List<string> { "CP", "LIFTER", "COUPLER", "BRACE", "FERRULE" };
+            public List<string> CutLegsClasses { get; set; } = new List<string> { "LIFTER", "COUPLER", "BRACE", "FERRULE" };   // plates sit at the edge: a fixed leg stops short of them
             /// <summary>Stagger the number of a short segment outward when neighbours would overlap (paper mm step).</summary>
             public double TextStaggerMm { get; set; } = 5.0;
             public Dictionary<string, List<string>> ClassPatterns { get; set; } = DefaultClassPatterns();
@@ -422,19 +422,19 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
         /// witness. Interior short segments: the number is lifted to the next level away from the panel (level 1, 2, 1, 2 …)
         /// and Revit draws the leader. Returns the number of dimensions changed.
         /// </summary>
-        public static int TidyTexts(Document doc, View view, XYZ panelCentre, Rules rules, bool reset = true, ICollection<ElementId> only = null)
+        public static int TidyTexts(Document doc, View view, XYZ panelCentre, Rules rules, bool reset = true, ICollection<ElementId> only = null, BoundingBoxXYZ panelBox = null)
         {
             int changed = 0;
             foreach (var dim in new FilteredElementCollector(doc, view.Id).OfClass(typeof(Dimension)).Cast<Dimension>())
             {
                 if (dim is SpotDimension) continue;
                 if (only != null && !only.Contains(dim.Id)) continue;
-                try { if (TidyDimensionTexts(doc, view, dim, panelCentre, rules, reset)) changed++; } catch { }
+                try { if (TidyDimensionTexts(doc, view, dim, panelCentre, rules, reset, panelBox)) changed++; } catch { }
             }
             return changed;
         }
 
-        private static bool TidyDimensionTexts(Document doc, View view, Dimension dim, XYZ panelCentre, Rules rules, bool reset = false)
+        private static bool TidyDimensionTexts(Document doc, View view, Dimension dim, XYZ panelCentre, Rules rules, bool reset = false, BoundingBoxXYZ panelBox = null)
         {
             if (rules.TextStaggerMm <= 0) return false;
             if (!(dim.Curve is Line line)) return false;
@@ -450,7 +450,18 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
             n = n.GetLength() < 1e-6 ? view.UpDirection : n.Normalize();
             double Width(string t) => (t ?? "").Length * 0.62 * textPaperMm * scale / MM;          // model ft
             var margin = 2.0 * scale / MM;
-            var level = textPaperMm * 1.15 * scale / MM;   // one text height: the number sits right past the line with a short leader
+            var level = textPaperMm * 1.6 * scale / MM;    // past Revit's leader threshold: the moved number gets its leader
+            // lift inward (between the line and the panel edge) when that band is free, else outward
+            var lineK = line.Origin.DotProduct(n);
+            double edgeK = panelCentre.DotProduct(n);
+            if (panelBox != null)
+            {
+                var ks = new List<double>();
+                foreach (var cx in new[] { panelBox.Min.X, panelBox.Max.X }) foreach (var cy in new[] { panelBox.Min.Y, panelBox.Max.Y }) foreach (var cz in new[] { panelBox.Min.Z, panelBox.Max.Z }) ks.Add(new XYZ(cx, cy, cz).DotProduct(n));
+                edgeK = ks.Max();
+            }
+            var gapInside = lineK - edgeK;                       // > 0 when the line is outside the panel
+            var liftDir = gapInside >= level + textPaperMm * 1.2 * scale / MM ? -1.0 : 1.0;
             var shortFlags = new List<bool>();
             var lens = new List<double>();
             var widths = new List<double>();
@@ -498,7 +509,7 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
                         {
                             // lift one text height outward (never inward, never into the next tier)
                             lvl = 1;
-                            delta = n * level;
+                            delta = n * (level * liftDir);
                         }
                         else
                         {
@@ -795,7 +806,7 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
 
             void StaggerShortTexts(Dimension dim, DimensionType dt, XYZ odir, string side)
             {
-                try { TidyDimensionTexts(doc, view, dim, mid, rules); } catch { }
+                try { TidyDimensionTexts(doc, view, dim, mid, rules, false, hostBb); } catch { }
             }
 
             List<Reference> PlateChain(IEnumerable<Item> members, XYZ mdir, double rowLo, double rowHi, Reference edgeA, Reference edgeB)
