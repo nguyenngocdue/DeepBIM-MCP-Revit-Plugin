@@ -410,6 +410,82 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
             return new EdgePair { A = ra, B = rb, Ka = kc - half, Kb = kc + half };
         }
 
+        // ----- text layout ---------------------------------------------------------------------------------------
+
+        /// <summary>
+        /// Re-lay the numbers of every linear dimension in the view the way the drafters do it by hand: a number that does
+        /// not fit its segment is moved. First/last segment of a chain: the number slides outward along the line past the
+        /// witness. Interior short segments: the number is lifted to the next level away from the panel (level 1, 2, 1, 2 …)
+        /// and Revit draws the leader. Returns the number of dimensions changed.
+        /// </summary>
+        public static int TidyTexts(Document doc, View view, XYZ panelCentre, Rules rules, bool reset = true, ICollection<ElementId> only = null)
+        {
+            int changed = 0;
+            foreach (var dim in new FilteredElementCollector(doc, view.Id).OfClass(typeof(Dimension)).Cast<Dimension>())
+            {
+                if (dim is SpotDimension) continue;
+                if (only != null && !only.Contains(dim.Id)) continue;
+                try { if (TidyDimensionTexts(doc, view, dim, panelCentre, rules, reset)) changed++; } catch { }
+            }
+            return changed;
+        }
+
+        private static bool TidyDimensionTexts(Document doc, View view, Dimension dim, XYZ panelCentre, Rules rules, bool reset = false)
+        {
+            if (rules.TextStaggerMm <= 0) return false;
+            if (!(dim.Curve is Line line)) return false;
+            var segs = new List<DimensionSegment>();
+            if (dim.NumberOfSegments > 0) foreach (DimensionSegment s in dim.Segments) segs.Add(s);
+            if (segs.Count < 2) return false;
+            var scale = Math.Max(1, view.Scale);
+            var textPaperMm = (dim.DimensionType?.get_Parameter(BuiltInParameter.TEXT_SIZE)?.AsDouble() ?? (4.0 / MM)) * MM;
+            var d = line.Direction.Normalize();
+            // outward = away from the panel centre, perpendicular to the dimension line
+            var toLine = line.Origin - panelCentre;
+            var n = (toLine - d * toLine.DotProduct(d));
+            n = n.GetLength() < 1e-6 ? view.UpDirection : n.Normalize();
+            double Width(string t) => (t ?? "").Length * 0.62 * textPaperMm * scale / MM;          // model ft
+            var margin = 2.0 * scale / MM;
+            var level = textPaperMm * 1.6 * scale / MM;
+            var shortFlags = new List<bool>();
+            var lens = new List<double>();
+            var widths = new List<double>();
+            foreach (var s in segs)
+            {
+                var txt = string.IsNullOrEmpty(s.ValueOverride) ? (s.ValueString ?? "") : s.ValueOverride;
+                var len = Math.Abs(s.Value ?? 0);
+                lens.Add(len); widths.Add(Width(txt));
+                shortFlags.Add(len < Width(txt) + margin);
+            }
+            if (reset) foreach (var s in segs) { try { s.ResetTextPosition(); } catch { } }
+            if (!shortFlags.Any(x => x)) return false;
+            bool moved = false;
+            int i = 0;
+            while (i < segs.Count)
+            {
+                if (!shortFlags[i]) { i++; continue; }
+                int j = i; while (j + 1 < segs.Count && shortFlags[j + 1]) j++;   // run [i..j]
+                int lvl = 0;
+                for (int k = i; k <= j; k++)
+                {
+                    var s = segs[k];
+                    XYZ delta;
+                    if (k == 0)
+                        delta = d * -(lens[k] / 2 + widths[k] / 2 + margin);           // slide out past the first witness
+                    else if (k == segs.Count - 1)
+                        delta = d * (lens[k] / 2 + widths[k] / 2 + margin);            // slide out past the last witness
+                    else
+                    {
+                        lvl = lvl == 1 ? 2 : 1;                                          // lift: level 1, 2, 1, 2 …
+                        delta = n * (level * lvl);
+                    }
+                    try { s.TextPosition = s.TextPosition + delta; moved = true; } catch { }
+                }
+                i = j + 1;
+            }
+            return moved;
+        }
+
         // ----- main ---------------------------------------------------------------------------------------------
 
         public static ViewResult ApplyToView(
@@ -636,7 +712,7 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
                         else texts.Add(dim.ValueString);
                     }
                     catch { }
-                    StaggerShortTexts(dim, dt, odir, side);
+                    StaggerShortTexts(dim, dt, odir, side);   // numbers that do not fit are re-laid like the drafters do
                     res.Created.Add(new CreatedDim { View = view.Name, Label = label, Class = cls, Side = side, Style = dt?.Name, Refs = refs.Count, Texts = texts, DimId = (int)dim.Id.Value });
                     return true;
                 }
@@ -647,32 +723,9 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
                 }
             }
 
-            // numbers of consecutive short segments would overlap: push every second one outward by one text step
             void StaggerShortTexts(Dimension dim, DimensionType dt, XYZ odir, string side)
             {
-                try
-                {
-                    if (rules.TextStaggerMm <= 0 || dim.NumberOfSegments < 2) return;
-                    var textMm = (dt?.get_Parameter(BuiltInParameter.TEXT_SIZE)?.AsDouble() ?? (4.0 / MM)) * MM;   // paper mm
-                    var sign = side == "TOP" || side == "RIGHT" ? 1.0 : side == "BOTTOM" || side == "LEFT" ? -1.0 : 1.0;
-                    var step = odir * (sign * rules.TextStaggerMm * scaleK / MM);
-                    bool prevShort = false, prevRaised = false;
-                    foreach (DimensionSegment s in dim.Segments)
-                    {
-                        var txt = string.IsNullOrEmpty(s.ValueOverride) ? (s.ValueString ?? "") : s.ValueOverride;
-                        var widthModelMm = txt.Length * 0.65 * textMm * scaleK * (30.0 / Math.Max(1.0, rules.ReferenceScale)) * (rules.ReferenceScale / 30.0);
-                        var lenMm = (s.Value ?? 0) * MM;
-                        var isShort = lenMm < widthModelMm * 1.15;
-                        if (isShort && prevShort && !prevRaised)
-                        {
-                            s.TextPosition = s.TextPosition + step;
-                            prevRaised = true;
-                        }
-                        else prevRaised = false;
-                        prevShort = isShort;
-                    }
-                }
-                catch { }
+                try { TidyDimensionTexts(doc, view, dim, mid, rules); } catch { }
             }
 
             List<Reference> PlateChain(IEnumerable<Item> members, XYZ mdir, double rowLo, double rowHi, Reference edgeA, Reference edgeB)

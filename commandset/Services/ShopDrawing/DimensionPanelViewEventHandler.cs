@@ -86,7 +86,7 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
             if (role == null)
                 throw new InvalidOperationException($"No dimension role matches view name '{view.Name}'. Pass role (e.g. PLAN) to force one.");
 
-            int deleted = 0;
+            int deleted = 0, tidied = 0;
             EmbedDimPlanner.ViewResult vr;
             using (var t = new Transaction(doc, "Dimension panel view"))
             {
@@ -102,6 +102,8 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
                     }
                 }
                 vr = EmbedDimPlanner.ApplyToView(doc, view, asm, host, rules, name => ApplyPlanAsCastDims.EnsureCutType(doc, name, allow) ?? ApplyPlanAsCastDims.FindDimType(doc, name, allow), role);
+                var hb = host.get_BoundingBox(null);
+                tidied = hb == null ? 0 : EmbedDimPlanner.TidyTexts(doc, view, (hb.Min + hb.Max) * 0.5, rules, reset: false);
                 if (t.Commit() != TransactionStatus.Committed)
                     throw new InvalidOperationException("Revit rolled the dimensions back (invalid references). Nothing was changed.");
             }
@@ -115,6 +117,7 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
                 role = role.Name,
                 kbVersion = kb?.Version,
                 deleted,
+                tidied,
                 created = vr.Created.Count,
                 dims = vr.Created.Select(c => new { c.Label, cls = c.Class, c.Side, c.Style, texts = string.Join(" | ", c.Texts), c.DimId }),
                 skipped = vr.Skipped,

@@ -146,7 +146,13 @@
     },
     {
       "commandName": "dimension_panel_view",
-      "description": "Place shop-drawing dimensions on one panel (assembly) view by the project conventions: grout/void tubes, lifters, cast-in plates, brace ferrules, ferrule rows as 'N @ pitch', panel outline. Params: viewId (optional, default the active view), wipe (optional, delete existing dims on the view first), role (optional: PLAN, SECTION, VIEW, INSERT_DETAIL to force a view role).",
+      "description": "Place shop-drawing dimensions on one panel (assembly) view by the project conventions learned from its own sheets: grout/void tubes, lifters (centre mark inside the chain), cast-in plates (inner layer), brace ferrules, ferrule rows as 'N @ pitch', couplers, panel outline (overall/profile/chamfer). Witness legs are cut (CUT types), numbers that do not fit are re-laid automatically. Params: viewId (optional, default the active view), wipe (optional, delete existing dims first), role (optional: PLAN, SECTION, VIEW, INSERT_DETAIL). Then capture the view; if numbers still touch, call tidy_dimension_texts or re-run with wipe=true. Read dims[], skipped[], failed[] and never claim success when failed is non-empty.",
+      "assemblyPath": "RevitMCPCommandSet/{VERSION}/RevitMCPCommandSet.dll",
+      "enabled": true
+    },
+    {
+      "commandName": "tidy_dimension_texts",
+      "description": "Re-lay overlapping dimension numbers on a view, generated or hand-placed: a number that does not fit its segment slides out past the witness when it is the first/last segment, interior short numbers lift to the next level away from the panel with a leader (level 1, 2, 1, 2). Params: viewId (optional, default active view), reset (default true: start from the default text positions), textStaggerMm (optional). Use after dimension_panel_view / create_precast_shop_drawing when a capture still shows numbers touching.",
       "assemblyPath": "RevitMCPCommandSet/{VERSION}/RevitMCPCommandSet.dll",
       "enabled": true
     },
