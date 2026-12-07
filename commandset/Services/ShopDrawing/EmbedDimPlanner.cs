@@ -28,6 +28,8 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
             public double TierBaseMm { get; set; } = 700.0;   // at 1:30, scaled by view.Scale / 30
             public double TierStepMm { get; set; } = 350.0;
             public double ReferenceScale { get; set; } = 30.0;
+            /// <summary>After this many chains on a side, further chains go to the emptier opposite side.</summary>
+            public int BalanceAfterTiers { get; set; } = 2;
             /// <summary>class -> family-name fragments (upper-case contains / starts-with via "^")</summary>
             public Dictionary<string, List<string>> ClassPatterns { get; set; } = DefaultClassPatterns();
             public Dictionary<string, string> StyleByClass { get; set; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
@@ -71,6 +73,7 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
                     rules.LocateMaxMembers = j["locateMaxMembers"]?.Value<int?>() ?? rules.LocateMaxMembers;
                     rules.TierBaseMm = j["tierBaseMm"]?.Value<double?>() ?? rules.TierBaseMm;
                     rules.TierStepMm = j["tierStepMm"]?.Value<double?>() ?? rules.TierStepMm;
+                    rules.BalanceAfterTiers = j["balanceAfterTiers"]?.Value<int?>() ?? rules.BalanceAfterTiers;
                     if (j["classPatterns"] is JObject cp)
                     {
                         var map = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
@@ -359,6 +362,14 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
             }
 
             var tier = new Dictionary<string, int>();
+            // keep the preferred side for the first two chains, then stack on whichever side is emptier (narrow panels get crowded)
+            string Balance(string side)
+            {
+                var opp = side == "TOP" ? "BOTTOM" : side == "BOTTOM" ? "TOP" : side == "LEFT" ? "RIGHT" : "LEFT";
+                tier.TryGetValue(side, out var a);
+                tier.TryGetValue(opp, out var b);
+                return a >= rules.BalanceAfterTiers && b < a ? opp : side;
+            }
 
             bool MakeDim(string label, string cls, List<Reference> refs, XYZ mdir, XYZ odir, string side,
                 double extentHalf, double pushBase, string overrideMid)
@@ -492,6 +503,7 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
                         if (axis == "H" && rules.PreferredSideByClass.TryGetValue(cls, out var pref)) side = pref?.ToUpperInvariant();
                         if (side == null)
                             side = axis == "H" ? (gAvg > (glo + ghi) / 2 ? "TOP" : "BOTTOM") : (gAvg > (glo + ghi) / 2 ? "RIGHT" : "LEFT");
+                        side = Balance(side);
 
                         List<Reference> refs;
                         string ov = null;
@@ -556,7 +568,7 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
                     }
                     if (refs.Count < 2) continue;
                     var mAvg = reps.Average(x => x.G);
-                    var side = axis == "H" ? (mAvg > (glo + ghi) / 2 ? "RIGHT" : "LEFT") : (mAvg > (glo + ghi) / 2 ? "TOP" : "BOTTOM");
+                    var side = Balance(axis == "H" ? (mAvg > (glo + ghi) / 2 ? "RIGHT" : "LEFT") : (mAvg > (glo + ghi) / 2 ? "TOP" : "BOTTOM"));
                     MakeDim(lab, cls, refs, mdir, gdir, side, Math.Max(hi - lo, 1.0) * 0.55, (ghi - glo) * 0.5, null);
                 }
             }
