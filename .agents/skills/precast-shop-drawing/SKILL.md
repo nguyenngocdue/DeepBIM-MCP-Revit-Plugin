@@ -79,6 +79,13 @@ create_precast_shop_drawing({
 
 Read `kbDim.embedDims[]` (per view: `created` with `texts`, `skipped`, `failed`). Report `failed` entries and any `panel_edges` note to the user; do not claim success when `failed` is non-empty.
 
+## Dimension one open view (no sheet)
+
+- `dimension_panel_view { viewId?, wipe?, role? }` — dims the active (or given) panel view by the same rules; `wipe: true` clears the view first.
+- `tidy_dimension_texts { viewId?, reset?, textStaggerMm? }` — re-lays numbers that touch (end numbers slide past the witness, interior ones lift with a leader), for generated and hand dims alike.
+- Agent loop: health → dimension → capture the view → numbers touching? tidy (or re-run with `wipe` and larger `textStaggerMm`) → report `dims`, `skipped`, `failed` + the picture. When the user shows a different habit, change `embed-rules.json` (sides, classOrder, notch depth, textStaggerMm) instead of moving dims by hand so every later panel follows.
+- Zonix tools: `wf_revit-dimension-active-view`, `wf_revit-tidy-dimension-texts`, `wf_create-precast-shop-drawing` (saved Revit connection; the user picks it in the editor and releases).
+
 ## Update KB
 
 - Source package: `sj-projects/.revit-code-test/shop-drawing-kb/1.0.0`
