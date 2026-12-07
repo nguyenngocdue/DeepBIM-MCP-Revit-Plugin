@@ -449,7 +449,7 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
             var n = (toLine - d * toLine.DotProduct(d));
             n = n.GetLength() < 1e-6 ? view.UpDirection : n.Normalize();
             double Width(string t) => (t ?? "").Length * 0.6 * textPaperMm * scale / MM;           // MS Gothic digits, model ft
-            var margin = 0.5 * scale / MM;                                                        // move a number only when it really does not fit
+            var margin = 0.0;                                                                     // move a number only when it really does not fit (225 holds "225")
             var level = textPaperMm * 1.6 * scale / MM;    // past Revit's leader threshold: the moved number gets its leader
             // lift inward (between the line and the panel edge) when that band is free, else outward
             var lineK = line.Origin.DotProduct(n);
@@ -477,7 +477,8 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
             if (!shortFlags.Any(x => x)) return false;
             bool moved = false;
             // free room a neighbour can lend: its length minus its own number (0 when it is short itself)
-            double Free(int k) => k < 0 || k >= segs.Count || shortFlags[k] ? 0 : Math.Max(0, lens[k] - widths[k]);
+            // room a neighbour can lend on the side next to this segment: half of what its own number leaves free
+            double Free(int k) => k < 0 || k >= segs.Count || shortFlags[k] ? 0 : Math.Max(0, (lens[k] - widths[k]) / 2);
             var claimed = new double[segs.Count];   // room already lent by a neighbour
             int i = 0;
             while (i < segs.Count)
@@ -489,7 +490,7 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
                 {
                     var s = segs[k];
                     XYZ delta;
-                    var need = widths[k] + margin;
+                    var need = widths[k] + 1.0 * scale / MM;   // the moved number plus 1 mm paper clearance
                     if (k == 0)
                         delta = d * -(lens[k] / 2 + widths[k] / 2 + margin);           // slide out past the first witness
                     else if (k == segs.Count - 1)
