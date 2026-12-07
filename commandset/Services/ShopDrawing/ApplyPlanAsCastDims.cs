@@ -101,6 +101,8 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
             }
 
             var slots = (pattern["slots"] as JArray)?.OfType<JObject>().ToList() ?? new List<JObject>();
+            // The embed planner places overall / profile dims by project convention (TOP / LEFT); KB overall slots only as fallback.
+            if (EmbedDimPlanner.Rules.Load(kb).OverallByPlanner) slots = new List<JObject>();
             foreach (var slot in slots)
             {
                 var id = (string)slot["id"] ?? (string)slot["role"] ?? "?";

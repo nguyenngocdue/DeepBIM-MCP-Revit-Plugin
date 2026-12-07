@@ -57,20 +57,25 @@ create_precast_shop_drawing({
 
 **v2 (PLAN AS CAST overall):** After clone, sync online KB → resolve pattern via **geometry-knn** (dataset `%APPDATA%\DeepBim-MCP\dim-dataset\combined-geometry-dims.json`) with style/offset remap to the open project; fall back to mark `token-*` → wipe bad PLAN dims → place overall H/V dims. Check `kbDim.resolveMode` (`geometry-knn` | `mark-token`).
 
-**v3 (embed chains, every view on the sheet — ElementIQ conventions):** `EmbedDimPlanner` runs on each assembly view placed on the sheet (PLAN AS CAST, sections, details). Existing dims are kept; a row already caught by an existing dim is skipped.
+**v3 (project-convention dims, every view on the sheet):** `EmbedDimPlanner` runs on each assembly view placed on the sheet (PLAN AS CAST, sections, details). Rules were learned from the open HPCE project (458 hand-dimensioned panels; ≈81 % of their PLAN AS CAST dims are reproduced exactly) plus the ElementIQ ferrule rule. Existing dims are kept; a row already caught by an existing dim is skipped.
 
-| Embed class (family name) | Rule |
+| What | Rule (sides are in the view's frame) |
 |---|---|
-| **FERRULE** (`HPCE_M20_Ferrule`, `HPCE_M16_Ferrule`, `FERRULE-PROP … BRACING`) | Row of **≥ 4** at an even pitch → one dim `edge | N @ pitch | edge` (e.g. `150 | 12 @ 200 | 171`). Fewer or uneven → every ferrule, centre to centre. |
-| **CP** cast-in plates (`CIP 1 CORNER 1`, `CAST-IN PLATE`) | Panel edge → plate face → plate face → … → panel edge (edge to edge, each plate listed). |
-| **TUBE** (`HPCE_Grout Tube`, `HPCE_Void Tube`) | Panel edge → centre → centre … → panel edge, every tube (`360 | 500 | 500 | 500 | 500 | 360`). |
-| **LIFTER** (`LIFTER-INSERT`) | Centre to centre, closed to the panel edges. |
+| **GROUT tubes** | one chain per outline segment along the BOTTOM, centre to centre, closed to the outline (deep notch ≥ 400 mm → notch face, else outer edge) |
+| **VOID tubes** | same, along the TOP |
+| **LIFTERs** | chain along the TOP with the "G central panel" mark inside the chain; vertical column chain on tall panels |
+| **BRACE ferrules** (`FERRULE-PROP … BRACING`) | chain INSIDE the panel at the brace row; one single dim from the bottom edge on the RIGHT |
+| **CP plates** (`CIP …`) | vertical chains edge to edge per column; two families on one column → one chain each |
+| **COUPLERs** | vertical chain, nearest side |
+| **Centre mark** (`G central panel`) | single dims from the left / bottom edge, inside |
+| **FERRULE inserts** (M16/M20) | row of **≥ 4 at an even pitch** → `edge \| N @ pitch \| edge` (ElementIQ, e.g. `150 \| 12 @ 200 \| 171`); uneven rows are not chained; `ferruleInsertChains: false` turns this off |
+| **Panel** | overall H on TOP (`6.0 MS GOTHIC SHOP`), overall V on LEFT; profile chains through step faces per side; chamfer slivers as `30 \| 6612` |
 
-- Rows never mix families; each row gets its own chain; ferrule / tube rows sit below the panel, lifters above, vertical chains on the nearest side; tiers stack outward (700 mm + 350 mm per tier at 1:30).
-- A class with ≤ 4 members also gets one locating dim across its rows in the other direction (e.g. brace ferrules `3100 | 2300`).
-- A sloped / chamfered panel edge has no perpendicular face → the chain stays open at that end (reported as `panel_edges: … TOP`), exactly like ElementIQ.
-- Styles: ferrule / tube `4.0 MS GOTHIC SHOP`; CP / lifter `4.0 MS GOTHIC SHOP CUT` (falls back to the un-CUT style when missing).
-- Tunable per KB package via `embed-rules.json` (threshold, patterns, styles, sides); defaults are built into the plugin.
+- Tiers stack outward 300 mm + 300 mm per tier at 1:30 (scaled by view scale); after 3 chains on a side the next goes to the emptier side.
+- Family references: the reference the project already uses for that family symbol and axis is preferred (learned from existing dims), then family centre planes by orientation, then a family line through the centre.
+- A sloped / chamfered panel edge has no perpendicular face → the chain stays open at that end (reported as `panel_edges: … TOP`).
+- Styles: `4.0 MS GOTHIC SHOP` for everything, `6.0 MS GOTHIC SHOP` for the overall; falls back to the un-CUT / any SHOP style when missing.
+- Tunable per KB package via `embed-rules.json` (thresholds, family patterns, sides, order, styles); defaults are built into the plugin.
 
 Read `kbDim.embedDims[]` (per view: `created` with `texts`, `skipped`, `failed`). Report `failed` entries and any `panel_edges` note to the user; do not claim success when `failed` is non-empty.
 
