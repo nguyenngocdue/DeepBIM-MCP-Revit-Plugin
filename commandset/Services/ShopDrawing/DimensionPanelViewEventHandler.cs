@@ -101,7 +101,7 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
                         try { doc.Delete(id); deleted++; } catch { }
                     }
                 }
-                vr = EmbedDimPlanner.ApplyToView(doc, view, asm, host, rules, name => ApplyPlanAsCastDims.FindDimType(doc, name, allow), role);
+                vr = EmbedDimPlanner.ApplyToView(doc, view, asm, host, rules, name => ApplyPlanAsCastDims.EnsureCutType(doc, name, allow) ?? ApplyPlanAsCastDims.FindDimType(doc, name, allow), role);
                 if (t.Commit() != TransactionStatus.Committed)
                     throw new InvalidOperationException("Revit rolled the dimensions back (invalid references). Nothing was changed.");
             }

@@ -169,7 +169,7 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
                 if (role == null) continue;   // e.g. legends: the project draws no generated dims there
                 try
                 {
-                    var vr = EmbedDimPlanner.ApplyToView(doc, view, asm, host, rules, name => FindDimType(doc, name, allow), role);
+                    var vr = EmbedDimPlanner.ApplyToView(doc, view, asm, host, rules, name => EnsureCutType(doc, name, allow) ?? FindDimType(doc, name, allow), role);
                     result.EmbedViews.Add(vr);
                     result.Created += vr.Created.Count;
                     foreach (var c in vr.Created) result.AppliedSlots.Add(view.Name + ":" + c.Label + " [" + string.Join(" | ", c.Texts) + "]");
@@ -358,6 +358,38 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
                 .GroupBy(t => t.r.ConvertToStableRepresentation(host.Document))
                 .Select(g => g.First().r)
                 .ToList();
+        }
+
+        /// <summary>
+        /// "&lt;base&gt; CUT" = the shop type duplicated with Witness Line Control = fixed to dimension line and
+        /// Witness Line Length = 6 mm on paper, so witness lines stop short of the components (project practice; the
+        /// shared base type is never edited). Created on demand inside the caller's transaction.
+        /// </summary>
+        internal static DimensionType EnsureCutType(Document doc, string cutName, HashSet<string> allow)
+        {
+            if (string.IsNullOrWhiteSpace(cutName) || !cutName.EndsWith(" CUT", StringComparison.OrdinalIgnoreCase)) return null;
+            var baseName = cutName.Substring(0, cutName.Length - 4);
+            DimensionType baseType = null;
+            foreach (var dt in new FilteredElementCollector(doc).OfClass(typeof(DimensionType)).Cast<DimensionType>())
+            {
+                var n = dt.Name ?? "";
+                if (string.Equals(n, cutName, StringComparison.OrdinalIgnoreCase)) return dt;
+                if (string.Equals(n, baseName, StringComparison.OrdinalIgnoreCase)) baseType = dt;
+            }
+            if (baseType == null) baseType = FindDimType(doc, baseName, allow);
+            if (baseType == null || baseType.StyleType != DimensionStyleType.Linear) return null;
+            try
+            {
+                var dup = baseType.Duplicate(cutName) as DimensionType;
+                if (dup == null) return null;
+                dup.get_Parameter(BuiltInParameter.DIM_WITNS_LINE_CNTRL)?.Set(1);                 // fixed to dimension line
+                dup.get_Parameter(BuiltInParameter.DIM_WITNS_LINE_EXTENSION_BELOW)?.Set(6.0 / 304.8);   // 6 mm on paper
+                return dup;
+            }
+            catch
+            {
+                return null;
+            }
         }
 
         internal static DimensionType FindDimType(Document doc, string styleName, HashSet<string> allow)

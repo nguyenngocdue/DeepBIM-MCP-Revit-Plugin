@@ -39,6 +39,10 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
             public double ReferenceScale { get; set; } = 30.0;
             public int BalanceAfterTiers { get; set; } = 3;
             public bool OverallByPlanner { get; set; } = true;
+            /// <summary>Use the "&lt;style&gt; CUT" variant (witness lines fixed 6 mm) for every generated dim.</summary>
+            public bool CutLegs { get; set; } = true;
+            /// <summary>Stagger the number of a short segment outward when neighbours would overlap (paper mm step).</summary>
+            public double TextStaggerMm { get; set; } = 5.0;
             public Dictionary<string, List<string>> ClassPatterns { get; set; } = DefaultClassPatterns();
             public Dictionary<string, string> StyleByClass { get; set; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
@@ -48,7 +52,7 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
             /// <summary>class -> side for horizontal chains (TOP/BOTTOM/INSIDE; absent = nearest edge)</summary>
             public Dictionary<string, string> SideH { get; set; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
-                ["GROUT"] = "BOTTOM", ["VOIDTUBE"] = "TOP", ["LIFTER"] = "TOP", ["FERRULE"] = "BOTTOM", ["BRACE"] = "INSIDE", ["CENTREMARK"] = "INSIDE"
+                ["GROUT"] = "BOTTOM", ["VOIDTUBE"] = "TOP", ["LIFTER"] = "TOP", ["FERRULE"] = "INSIDE", ["BRACE"] = "INSIDE", ["CENTREMARK"] = "INSIDE"
             };
             public Dictionary<string, string> SideV { get; set; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
@@ -105,6 +109,8 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
                     rules.InsideOffsetMm = j["insideOffsetMm"]?.Value<double?>() ?? rules.InsideOffsetMm;
                     rules.BalanceAfterTiers = j["balanceAfterTiers"]?.Value<int?>() ?? rules.BalanceAfterTiers;
                     rules.OverallByPlanner = j["overallByPlanner"]?.Value<bool?>() ?? rules.OverallByPlanner;
+                    rules.CutLegs = j["cutLegs"]?.Value<bool?>() ?? rules.CutLegs;
+                    rules.TextStaggerMm = j["textStaggerMm"]?.Value<double?>() ?? rules.TextStaggerMm;
                     if (j["classPatterns"] is JObject cp)
                     {
                         var map = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
@@ -613,6 +619,7 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
                     if (dim == null) { res.Failed.Add(label + ": NewDimension returned null"); return false; }
                     var styleName = rules.StyleByClass.TryGetValue(cls, out var sn) ? sn
                         : rules.StyleByClass.TryGetValue("DEFAULT", out var sd) ? sd : "4.0 MS GOTHIC SHOP";
+                    if (rules.CutLegs && !styleName.EndsWith(" CUT", StringComparison.OrdinalIgnoreCase)) styleName += " CUT";
                     var dt = resolveStyle?.Invoke(styleName);
                     if (dt != null) { try { dim.DimensionType = dt; } catch { } }
                     try { doc.Regenerate(); } catch { }
@@ -629,6 +636,7 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
                         else texts.Add(dim.ValueString);
                     }
                     catch { }
+                    StaggerShortTexts(dim, dt, odir, side);
                     res.Created.Add(new CreatedDim { View = view.Name, Label = label, Class = cls, Side = side, Style = dt?.Name, Refs = refs.Count, Texts = texts, DimId = (int)dim.Id.Value });
                     return true;
                 }
@@ -637,6 +645,34 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
                     res.Failed.Add(label + ": " + ex.Message);
                     return false;
                 }
+            }
+
+            // numbers of consecutive short segments would overlap: push every second one outward by one text step
+            void StaggerShortTexts(Dimension dim, DimensionType dt, XYZ odir, string side)
+            {
+                try
+                {
+                    if (rules.TextStaggerMm <= 0 || dim.NumberOfSegments < 2) return;
+                    var textMm = (dt?.get_Parameter(BuiltInParameter.TEXT_SIZE)?.AsDouble() ?? (4.0 / MM)) * MM;   // paper mm
+                    var sign = side == "TOP" || side == "RIGHT" ? 1.0 : side == "BOTTOM" || side == "LEFT" ? -1.0 : 1.0;
+                    var step = odir * (sign * rules.TextStaggerMm * scaleK / MM);
+                    bool prevShort = false, prevRaised = false;
+                    foreach (DimensionSegment s in dim.Segments)
+                    {
+                        var txt = string.IsNullOrEmpty(s.ValueOverride) ? (s.ValueString ?? "") : s.ValueOverride;
+                        var widthModelMm = txt.Length * 0.65 * textMm * scaleK * (30.0 / Math.Max(1.0, rules.ReferenceScale)) * (rules.ReferenceScale / 30.0);
+                        var lenMm = (s.Value ?? 0) * MM;
+                        var isShort = lenMm < widthModelMm * 1.15;
+                        if (isShort && prevShort && !prevRaised)
+                        {
+                            s.TextPosition = s.TextPosition + step;
+                            prevRaised = true;
+                        }
+                        else prevRaised = false;
+                        prevShort = isShort;
+                    }
+                }
+                catch { }
             }
 
             List<Reference> PlateChain(IEnumerable<Item> members, XYZ mdir, double rowLo, double rowHi, Reference edgeA, Reference edgeB)
