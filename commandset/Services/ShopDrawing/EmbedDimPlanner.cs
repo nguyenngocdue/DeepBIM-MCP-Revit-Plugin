@@ -241,10 +241,14 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
                         var st = r.ConvertToStableRepresentation(doc);
                         var i = st.IndexOf(":INSTANCE:", StringComparison.Ordinal);
                         if (i < 0) continue;
-                        var key = fi.Symbol.Id.Value + "|" + ax;
                         var suffix = st.Substring(i + 10);
-                        if (!votes.TryGetValue(key, out var vv)) votes[key] = vv = new Dictionary<string, int>();
-                        vv[suffix] = vv.TryGetValue(suffix, out var n) ? n + 1 : 1;
+                        // per symbol, and per family (types of one family share the symbol geometry indices, so a
+                        // tube length the drafters never dimensioned still gets the family's habitual reference)
+                        foreach (var key in new[] { fi.Symbol.Id.Value + "|" + ax, "F:" + (fi.Symbol.Family?.Name ?? fi.Symbol.FamilyName) + "|" + ax })
+                        {
+                            if (!votes.TryGetValue(key, out var vv)) votes[key] = vv = new Dictionary<string, int>();
+                            vv[suffix] = vv.TryGetValue(suffix, out var n) ? n + 1 : 1;
+                        }
                     }
                 }
                 catch { }
@@ -261,9 +265,12 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
         private static Reference LearnedRef(Document doc, FamilyInstance fi, View view, XYZ dir)
         {
             var ax = (Math.Abs(dir.DotProduct(view.RightDirection)) > 0.7 ? "H" : "V") + "|" + OrientKey(view);
-            if (fi?.Symbol == null || !Learned(doc).TryGetValue(fi.Symbol.Id.Value + "|" + ax, out var suffix)) return null;
+            if (fi?.Symbol == null) return null;
+            var learned = Learned(doc);
+            if (!learned.TryGetValue(fi.Symbol.Id.Value + "|" + ax, out var suffix)
+                && !learned.TryGetValue("F:" + (fi.Symbol.Family?.Name ?? fi.Symbol.FamilyName) + "|" + ax, out suffix)) return null;
             var want = fi.UniqueId + ":0:INSTANCE:" + suffix;
-            // only a reference the instance actually exposes (family reference planes)
+            // a reference the instance exposes (family reference planes) ...
             foreach (FamilyInstanceReferenceType t in Enum.GetValues(typeof(FamilyInstanceReferenceType)))
             {
                 try
@@ -274,6 +281,14 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
                 }
                 catch { }
             }
+            // ... or a symbol line / face the drafters dimension to (e.g. the tube axis line whose end sits at the panel edge,
+            // so the witness runs from the tube to the dimension line instead of a stub)
+            try
+            {
+                var r = Reference.ParseFromStableRepresentation(doc, want);
+                if (r != null && fi.GetGeometryObjectFromReference(r) != null) return r;
+            }
+            catch { }
             return null;
         }
 
