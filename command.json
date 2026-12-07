@@ -145,6 +145,24 @@
       "enabled": true
     },
     {
+      "commandName": "dimension_panel_view",
+      "description": "Place shop-drawing dimensions on one panel (assembly) view by the project conventions: grout/void tubes, lifters, cast-in plates, brace ferrules, ferrule rows as 'N @ pitch', panel outline. Params: viewId (optional, default the active view), wipe (optional, delete existing dims on the view first), role (optional: PLAN, SECTION, VIEW, INSERT_DETAIL to force a view role).",
+      "assemblyPath": "RevitMCPCommandSet/{VERSION}/RevitMCPCommandSet.dll",
+      "enabled": true
+    },
+    {
+      "commandName": "plan_precast_annotations",
+      "description": "Plan precast annotations (v1: PLAN + groutTube). Default does NOT learn from other views. Pass train=true or sampleViewIds to opt into sample learning. Params: scope, target, viewRole, train, sampleViewIds, forceApiPreview, skipPreview.",
+      "assemblyPath": "RevitMCPCommandSet/{VERSION}/RevitMCPCommandSet.dll",
+      "enabled": true
+    },
+    {
+      "commandName": "apply_precast_annotations",
+      "description": "Apply a previously returned AnnotationPlan: create Dimension + TextNote + DetailCurve, skip managed/manual equivalents, report conflicts. Params: plan (required object from plan_precast_annotations).",
+      "assemblyPath": "RevitMCPCommandSet/{VERSION}/RevitMCPCommandSet.dll",
+      "enabled": true
+    },
+    {
       "commandName": "create_dimensions",
       "description": "Create dimension annotations between elements or points",
       "assemblyPath": "RevitMCPCommandSet/{VERSION}/RevitMCPCommandSet.dll",

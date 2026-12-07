@@ -360,7 +360,7 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
                 .ToList();
         }
 
-        private static DimensionType FindDimType(Document doc, string styleName, HashSet<string> allow)
+        internal static DimensionType FindDimType(Document doc, string styleName, HashSet<string> allow)
         {
             DimensionType exact = null, shop = null, uncut = null;
             var uncutName = styleName != null && styleName.EndsWith(" CUT", StringComparison.OrdinalIgnoreCase)
