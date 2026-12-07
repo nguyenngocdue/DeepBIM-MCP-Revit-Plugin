@@ -35,12 +35,15 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
             public double NotchRowToleranceMm { get; set; } = 250.0;
             public double TierBaseMm { get; set; } = 300.0;
             public double TierStepMm { get; set; } = 300.0;
-            public double InsideOffsetMm { get; set; } = 250.0;
+            public double InsideOffsetMm { get; set; } = 400.0;
             public double ReferenceScale { get; set; } = 30.0;
             public int BalanceAfterTiers { get; set; } = 3;
             public bool OverallByPlanner { get; set; } = true;
             /// <summary>Use the "&lt;style&gt; CUT" variant (witness lines fixed 6 mm) for every generated dim.</summary>
             public bool CutLegs { get; set; } = true;
+            /// <summary>Classes whose chains use the CUT type. Tube chains and outline dims keep the plain shop type: their witness
+            /// lines run to the element and a fixed 6 mm leg can flip to the wrong side of the line.</summary>
+            public List<string> CutLegsClasses { get; set; } = new List<string> { "CP", "LIFTER", "COUPLER", "BRACE", "FERRULE" };
             /// <summary>Stagger the number of a short segment outward when neighbours would overlap (paper mm step).</summary>
             public double TextStaggerMm { get; set; } = 5.0;
             public Dictionary<string, List<string>> ClassPatterns { get; set; } = DefaultClassPatterns();
@@ -110,6 +113,7 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
                     rules.BalanceAfterTiers = j["balanceAfterTiers"]?.Value<int?>() ?? rules.BalanceAfterTiers;
                     rules.OverallByPlanner = j["overallByPlanner"]?.Value<bool?>() ?? rules.OverallByPlanner;
                     rules.CutLegs = j["cutLegs"]?.Value<bool?>() ?? rules.CutLegs;
+                    if (j["cutLegsClasses"] is JArray cl) rules.CutLegsClasses = cl.Select(x => ((string)x ?? "").ToUpperInvariant()).Where(x => x.Length > 0).ToList();
                     rules.TextStaggerMm = j["textStaggerMm"]?.Value<double?>() ?? rules.TextStaggerMm;
                     if (j["classPatterns"] is JObject cp)
                     {
@@ -646,6 +650,42 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
             }
 
             // ---- placement -------------------------------------------------------------------------------------
+            // components an inside chain must not land on (tubes run the full height and are tolerated)
+            var obstacles = new List<(double m0, double m1, double g0, double g1)>();   // in (right, up) frame
+            foreach (var id in asm.GetMemberIds())
+            {
+                var fi = doc.GetElement(id) as FamilyInstance; if (fi == null) continue;
+                var c = Classify(rules, fi.Symbol?.FamilyName); if (c == "GROUT" || c == "VOIDTUBE") continue;
+                var bb = fi.get_BoundingBox(null); if (bb == null) continue;
+                var pts = new List<XYZ>();
+                foreach (var cx in new[] { bb.Min.X, bb.Max.X }) foreach (var cy in new[] { bb.Min.Y, bb.Max.Y }) foreach (var cz in new[] { bb.Min.Z, bb.Max.Z }) pts.Add(new XYZ(cx, cy, cz));
+                obstacles.Add((pts.Min(q => q.DotProduct(right)), pts.Max(q => q.DotProduct(right)), pts.Min(q => q.DotProduct(up)), pts.Max(q => q.DotProduct(up))));
+            }
+            var insideLines = new List<(bool horizontal, double at)>();
+            // best inside position for a chain along mdir at row coordinate rowAt: offsets ±1, ±2 x InsideOffset, fewest components in the text band
+            double InsidePosition(XYZ mdir, XYZ odir, double rowAt, double extentLo, double extentHi)
+            {
+                var horizontal = Math.Abs(mdir.DotProduct(right)) > 0.7;
+                var band = (4.0 * 1.6) * scaleK / MM;   // text band above the line
+                var offs = rules.InsideOffsetMm * scaleK / MM;
+                double best = rowAt + offs; int bestScore = int.MaxValue;
+                foreach (var k in new[] { 1.0, -1.0, 2.0, -2.0 })
+                {
+                    var at = rowAt + k * offs;
+                    double lo = Math.Min(at, at + band), hi = Math.Max(at, at + band);
+                    int score = 0;
+                    foreach (var o in obstacles)
+                    {
+                        var (a0, a1, b0, b1) = horizontal ? (o.m0, o.m1, o.g0, o.g1) : (o.g0, o.g1, o.m0, o.m1);
+                        if (a1 < extentLo || a0 > extentHi) continue;
+                        if (b1 >= lo - 5 / MM && b0 <= hi + 5 / MM) score++;
+                    }
+                    foreach (var l in insideLines) if (l.horizontal == horizontal && Math.Abs(l.at - at) * MM < 300) score += 3;
+                    if (score < bestScore) { bestScore = score; best = at; }
+                }
+                insideLines.Add((horizontal, best));
+                return best;
+            }
             var tier = new Dictionary<string, int>();
             string Balance(string side)
             {
@@ -680,8 +720,9 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
                     XYZ origin;
                     if (side.StartsWith("INSIDE"))
                     {
-                        var at = double.Parse(side.Substring(7), System.Globalization.CultureInfo.InvariantCulture);
-                        origin = mid + odir * (at - mid.DotProduct(odir) + rules.InsideOffsetMm * scaleK / MM);
+                        var rowAt = double.Parse(side.Substring(7), System.Globalization.CultureInfo.InvariantCulture);
+                        var lineAt = InsidePosition(mdir, odir, rowAt, mid.DotProduct(mdir) - extentHalf, mid.DotProduct(mdir) + extentHalf);
+                        origin = mid + odir * (lineAt - mid.DotProduct(odir));
                         side = "INSIDE";
                     }
                     else
@@ -695,7 +736,7 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
                     if (dim == null) { res.Failed.Add(label + ": NewDimension returned null"); return false; }
                     var styleName = rules.StyleByClass.TryGetValue(cls, out var sn) ? sn
                         : rules.StyleByClass.TryGetValue("DEFAULT", out var sd) ? sd : "4.0 MS GOTHIC SHOP";
-                    if (rules.CutLegs && !styleName.EndsWith(" CUT", StringComparison.OrdinalIgnoreCase)) styleName += " CUT";
+                    if (rules.CutLegs && rules.CutLegsClasses.Any(c => string.Equals(c, cls, StringComparison.OrdinalIgnoreCase)) && !styleName.EndsWith(" CUT", StringComparison.OrdinalIgnoreCase)) styleName += " CUT";
                     var dt = resolveStyle?.Invoke(styleName);
                     if (dt != null) { try { dim.DimensionType = dt; } catch { } }
                     try { doc.Regenerate(); } catch { }
