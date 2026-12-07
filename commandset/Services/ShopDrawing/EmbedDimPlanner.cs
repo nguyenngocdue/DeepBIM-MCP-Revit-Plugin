@@ -43,7 +43,7 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
             public bool CutLegs { get; set; } = true;
             /// <summary>Classes whose chains use the CUT type. Tube chains and outline dims keep the plain shop type: their witness
             /// lines run to the element and a fixed 6 mm leg can flip to the wrong side of the line.</summary>
-            public List<string> CutLegsClasses { get; set; } = new List<string> { "LIFTER", "COUPLER", "BRACE", "FERRULE" };   // plates sit at the edge: a fixed leg stops short of them
+            public List<string> CutLegsClasses { get; set; } = new List<string> { "LIFTER", "COUPLER", "BRACE", "FERRULE", "CP" };   // in-panel components: a fixed 6 mm leg instead of a line to the part
             /// <summary>Stagger the number of a short segment outward when neighbours would overlap (paper mm step).</summary>
             public double TextStaggerMm { get; set; } = 5.0;
             public Dictionary<string, List<string>> ClassPatterns { get; set; } = DefaultClassPatterns();
@@ -434,6 +434,12 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
             return changed;
         }
 
+        /// <summary>
+        /// Lays out the numbers of one chain the way the project's drafters do (measured on 458 hand-dimensioned panels):
+        /// a number that fits stays; in a run of tight segments every other number flips to the far side of the
+        /// dimension line (no leader, still between its witness lines); a number at a chain end that does not fit
+        /// slides out past the end witness (Revit draws the leader). Nothing is ever lifted into the next tier.
+        /// </summary>
         private static bool TidyDimensionTexts(Document doc, View view, Dimension dim, XYZ panelCentre, Rules rules, bool reset = false, BoundingBoxXYZ panelBox = null)
         {
             if (rules.TextStaggerMm <= 0) return false;
@@ -444,96 +450,46 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
             var scale = Math.Max(1, view.Scale);
             var textPaperMm = (dim.DimensionType?.get_Parameter(BuiltInParameter.TEXT_SIZE)?.AsDouble() ?? (4.0 / MM)) * MM;
             var d = line.Direction.Normalize();
-            // outward = away from the panel centre, perpendicular to the dimension line
-            var toLine = line.Origin - panelCentre;
-            var n = (toLine - d * toLine.DotProduct(d));
-            n = n.GetLength() < 1e-6 ? view.UpDirection : n.Normalize();
-            double Width(string t) => (t ?? "").Length * 0.6 * textPaperMm * scale / MM;           // MS Gothic digits, model ft
-            var margin = 0.0;                                                                     // move a number only when it really does not fit (225 holds "225")
-            var level = textPaperMm * 1.0 * scale / MM;    // one text height: with the sideways shift Revit still draws the leader, and the number stays inside its own tier
-            // lift inward (between the line and the panel edge) when that band is free, else outward
-            var lineK = line.Origin.DotProduct(n);
-            double edgeK = panelCentre.DotProduct(n);
-            if (panelBox != null)
-            {
-                var ks = new List<double>();
-                foreach (var cx in new[] { panelBox.Min.X, panelBox.Max.X }) foreach (var cy in new[] { panelBox.Min.Y, panelBox.Max.Y }) foreach (var cz in new[] { panelBox.Min.Z, panelBox.Max.Z }) ks.Add(new XYZ(cx, cy, cz).DotProduct(n));
-                edgeK = ks.Max();
-            }
-            var gapInside = lineK - edgeK;                       // > 0 when the line is outside the panel
-            // room outward: distance to the nearest parallel dimension line further out on this side
-            double gapOutside = double.MaxValue;
-            foreach (var other in new FilteredElementCollector(doc, view.Id).OfClass(typeof(Dimension)).Cast<Dimension>())
-            {
-                if (other.Id == dim.Id || !(other.Curve is Line ol)) continue;
-                if (Math.Abs(ol.Direction.DotProduct(d)) < 0.99) continue;
-                var dk = ol.Origin.DotProduct(n) - lineK;
-                if (dk > 5 / MM && dk < gapOutside) gapOutside = dk;
-            }
-            // outward when the lifted number still clears the next line; inward (between the line and the panel edge) only when outward is tight
-            var needOut = level + textPaperMm * 0.5 * scale / MM + 1.0 * scale / MM;
-            var needIn = level + textPaperMm * 0.6 * scale / MM;
-            var liftDir = gapOutside >= needOut ? 1.0 : (gapInside >= needIn ? -1.0 : 1.0);
-            var shortFlags = new List<bool>();
-            var lens = new List<double>();
-            var widths = new List<double>();
+            var nv = view.ViewDirection.CrossProduct(d).Normalize();
+            double Width(string t) => (t ?? "").Length * 0.55 * textPaperMm * scale / MM;   // MS Gothic digits: "200" fits a 200 at 1:30, "150" does not
+            var tightRoom = textPaperMm * 0.5 * scale / MM;                                  // cramped: less than half a text height to spare (200 and 225 at 1:30; 300 is not)
+            var flip = textPaperMm * 1.6 * scale / MM;                                       // the far side of the line, clear of 6 mm cut legs
+            if (reset) foreach (var s in segs) { try { s.ResetTextPosition(); } catch { } }
+            var lens = new List<double>(); var widths = new List<double>(); var fits = new List<bool>(); var tight = new List<bool>();
             foreach (var s in segs)
             {
                 var txt = string.IsNullOrEmpty(s.ValueOverride) ? (s.ValueString ?? "") : s.ValueOverride;
-                var len = Math.Abs(s.Value ?? 0);
-                lens.Add(len); widths.Add(Width(txt));
-                shortFlags.Add(len < Width(txt) + margin);
+                var len = Math.Abs(s.Value ?? 0); var w = Width(txt);
+                lens.Add(len); widths.Add(w); fits.Add(len >= w); tight.Add(len < w + tightRoom);
             }
-            if (reset) foreach (var s in segs) { try { s.ResetTextPosition(); } catch { } }
-            if (!shortFlags.Any(x => x)) return false;
+            if (!tight.Any(x => x)) return false;
             bool moved = false;
-            // free room a neighbour can lend: its length minus its own number (0 when it is short itself)
-            // room a neighbour can lend on the side next to this segment: half of what its own number leaves free
-            double Free(int k) => k < 0 || k >= segs.Count || shortFlags[k] ? 0 : Math.Max(0, (lens[k] - widths[k]) / 2);
-            var claimed = new double[segs.Count];   // room already lent by a neighbour
+            void Move(int k, XYZ delta) { try { segs[k].TextPosition = segs[k].TextPosition + delta; moved = true; } catch { } }
+            // the side the text sits on now (Revit's default side), so a flip always goes to the other side
+            double SideOf(int k) { var o = (segs[k].TextPosition - segs[k].Origin).DotProduct(nv); return o >= 0 ? 1.0 : -1.0; }
             int i = 0;
             while (i < segs.Count)
             {
-                if (!shortFlags[i]) { i++; continue; }
-                int j = i; while (j + 1 < segs.Count && shortFlags[j + 1]) j++;   // run [i..j]
-                int lvl = 0;
-                for (int k = i; k <= j; k++)
+                if (!tight[i]) { i++; continue; }
+                int j = i; while (j + 1 < segs.Count && tight[j + 1]) j++;   // run [i..j] of tight segments
+                var run = j - i + 1;
+                if (run == 1 && fits[i]) { i++; continue; }                  // a single cramped-but-fitting number (225 between 300s) stays, as the drafters leave it
+                // chain ends that do not fit slide out past the end witness; the run then starts after them
+                int a = i, b = j;
+                if (a == 0 && !fits[a]) { Move(a, d * -(lens[a] / 2 + widths[a] / 2 + 1.0 * scale / MM)); a++; }
+                if (b == segs.Count - 1 && !fits[b] && b >= a) { Move(b, d * (lens[b] / 2 + widths[b] / 2 + 1.0 * scale / MM)); b--; }
+                if (a > b) { i = j + 1; continue; }
+                // alternate keep / flip; choose the parity that flips the numbers which do not fit (a slid end neighbour counts as moved)
+                int votesOdd = 0, votesEven = 0;
+                for (int k = a; k <= b; k++) if (!fits[k]) { if ((k - a) % 2 == 1) votesOdd++; else votesEven++; }
+                bool flipOdd = votesEven == 0 || votesOdd >= votesEven;
+                if (a > i) flipOdd = fits[a];                                // next to a slid end: stay when it fits (the end moved away), else flip
+                if (b < j && !fits[b]) flipOdd = (b - a) % 2 == 1;           // same for the one next to a slid last segment
+                if (a == b && fits[a]) { i = j + 1; continue; }              // one fitting number left in the run: stays
+                for (int k = a; k <= b; k++)
                 {
-                    var s = segs[k];
-                    XYZ delta;
-                    var need = widths[k] + 1.0 * scale / MM;   // the moved number plus 1 mm paper clearance
-                    if (k == 0)
-                        delta = d * -(lens[k] / 2 + widths[k] / 2 + margin);           // slide out past the first witness
-                    else if (k == segs.Count - 1)
-                        delta = d * (lens[k] / 2 + widths[k] / 2 + margin);            // slide out past the last witness
-                    else
-                    {
-                        var left = Free(k - 1) - claimed[k - 1]; var rightRoom = Free(k + 1) - claimed[k + 1];
-                        var toRight = rightRoom >= left;
-                        var room = Math.Max(left, rightRoom);
-                        var nb = toRight ? k + 1 : k - 1;
-                        if (room >= need)
-                        {
-                            // slide into the roomier neighbour, just past the shared witness (Revit adds the leader)
-                            claimed[nb] += need;
-                            delta = d * ((toRight ? 1 : -1) * (lens[k] / 2 + widths[k] / 2 + margin));
-                        }
-                        else if (lvl == 0)
-                        {
-                            // lift one text height outward (never inward, never into the next tier)
-                            lvl = 1;
-                            // diagonal: up and sideways toward the roomier neighbour, so Revit draws the elbow leader
-                            delta = n * (level * liftDir) + d * ((toRight ? 1 : -1) * widths[k] * 0.6);
-                        }
-                        else
-                        {
-                            // the next short in the run stays in line (zigzag with the lifted one), nudged into what room there is
-                            lvl = 0;
-                            claimed[nb] += room;
-                            delta = d * ((toRight ? 1 : -1) * Math.Min(room, lens[k] / 2 + widths[k] / 2 + margin));
-                        }
-                    }
-                    try { s.TextPosition = s.TextPosition + delta; moved = true; } catch { }
+                    bool odd = (k - a) % 2 == 1;
+                    if (odd == flipOdd) Move(k, nv * (-SideOf(k) * flip));
                 }
                 i = j + 1;
             }
