@@ -461,8 +461,19 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
                 edgeK = ks.Max();
             }
             var gapInside = lineK - edgeK;                       // > 0 when the line is outside the panel
-            // inward when the lifted number (centre at 1.6 text heights, half a height tall) still clears the panel edge
-            var liftDir = gapInside >= level + textPaperMm * 0.6 * scale / MM ? -1.0 : 1.0;
+            // room outward: distance to the nearest parallel dimension line further out on this side
+            double gapOutside = double.MaxValue;
+            foreach (var other in new FilteredElementCollector(doc, view.Id).OfClass(typeof(Dimension)).Cast<Dimension>())
+            {
+                if (other.Id == dim.Id || !(other.Curve is Line ol)) continue;
+                if (Math.Abs(ol.Direction.DotProduct(d)) < 0.99) continue;
+                var dk = ol.Origin.DotProduct(n) - lineK;
+                if (dk > 5 / MM && dk < gapOutside) gapOutside = dk;
+            }
+            // outward when the lifted number still clears the next line; inward (between the line and the panel edge) only when outward is tight
+            var needOut = level + textPaperMm * 0.5 * scale / MM + 1.0 * scale / MM;
+            var needIn = level + textPaperMm * 0.6 * scale / MM;
+            var liftDir = gapOutside >= needOut ? 1.0 : (gapInside >= needIn ? -1.0 : 1.0);
             var shortFlags = new List<bool>();
             var lens = new List<double>();
             var widths = new List<double>();
