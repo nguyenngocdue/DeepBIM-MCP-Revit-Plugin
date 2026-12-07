@@ -54,6 +54,20 @@ namespace revit_mcp_plugin.Core
             settingsButton.Image = RibbonIconHelper.GetSmallImage("settings");
             mcpPanel.AddItem(settingsButton);
 
+            PushButtonData zonixButton = new PushButtonData(
+                "ID_CONNECT_ZONIX",
+                "Connect to\r\nZonix",
+                Assembly.GetExecutingAssembly().Location,
+                "revit_mcp_plugin.Core.ConnectZonix");
+            zonixButton.ToolTip = "Let your Zonix workflows run on this Revit (paste your Zonix API key once)";
+            zonixButton.LargeImage = RibbonIconHelper.GetLargeImage("mcp");
+            zonixButton.Image = RibbonIconHelper.GetSmallImage("mcp");
+            mcpPanel.AddItem(zonixButton);
+
+            // When a Zonix key was saved before, reconnect this Revit once it is ready.
+            if (ZonixLink.Instance.HasKey)
+                application.ControlledApplication.ApplicationInitialized += ResumeZonix;
+
             // RibbonPanel toolsPanel = application.CreateRibbonPanel(TabName, PanelNameTools);
             // // PushButtonData exportSheetsButton = new PushButtonData(
             // //     "ID_EXPORT_SHEETS",
@@ -68,8 +82,25 @@ namespace revit_mcp_plugin.Core
             return Result.Succeeded;
         }
 
+        private static void ResumeZonix(object sender, Autodesk.Revit.DB.Events.ApplicationInitializedEventArgs e)
+        {
+            try
+            {
+                var uiApp = new UIApplication(sender as Autodesk.Revit.ApplicationServices.Application);
+                var service = SocketService.Instance;
+                if (!service.IsRunning)
+                {
+                    service.Initialize(uiApp);
+                    service.Start();
+                }
+                ZonixLink.Instance.ResumeInBackground(service.HttpPort, () => service.HttpToken);
+            }
+            catch { /* the user can still click Connect to Zonix */ }
+        }
+
         public Result OnShutdown(UIControlledApplication application)
         {
+            try { ZonixLink.Instance.Shutdown(); } catch { }
             try
             {
                 if (SocketService.Instance.IsRunning)
