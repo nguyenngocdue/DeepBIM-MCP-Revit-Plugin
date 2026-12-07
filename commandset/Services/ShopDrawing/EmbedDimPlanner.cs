@@ -54,6 +54,18 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
             {
                 ["BRACE"] = "RIGHT", ["CENTREMARK"] = "INSIDE"
             };
+            /// <summary>
+            /// Which kind of view gets which dims (learned per view name in the project). First regex match wins; no match = view skipped.
+            /// classes null = every class; outline = overall / profile / chamfer dims; ferruleListUneven = list uneven ferrule rows one by one.
+            /// </summary>
+            public List<ViewRole> ViewRoles { get; set; } = new List<ViewRole>
+            {
+                new ViewRole { Name = "PLAN", Match = "^PLAN", Classes = null, Outline = true, FerruleListUneven = false },
+                new ViewRole { Name = "SECTION", Match = "^(SECTION|[A-Z][0-9]?$)", Classes = new List<string> { "GROUT" }, Outline = false, FerruleListUneven = false },
+                new ViewRole { Name = "VIEW", Match = "^VIEW", Classes = new List<string> { "COUPLER" }, Outline = false, FerruleListUneven = false },
+                new ViewRole { Name = "REO", Match = "REO|REINFORCEMENT", Classes = new List<string>(), Outline = false, FerruleListUneven = false },
+                new ViewRole { Name = "INSERT_DETAIL", Match = "RECESS|FERRULE|DETAIL", Classes = new List<string> { "FERRULE" }, Outline = false, FerruleListUneven = true }
+            };
             /// <summary>processing order = tier order (inner → outer) on a shared side</summary>
             public List<string> ClassOrder { get; set; } = new List<string> { "GROUT", "VOIDTUBE", "LIFTER", "COUPLER", "FERRULE", "BRACE", "CP", "CENTREMARK" };
 
@@ -104,10 +116,43 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
                     if (j["sideH"] is JObject sh) foreach (var p in sh.Properties()) rules.SideH[p.Name] = (string)p.Value;
                     if (j["sideV"] is JObject sv) foreach (var p in sv.Properties()) rules.SideV[p.Name] = (string)p.Value;
                     if (j["classOrder"] is JArray co) rules.ClassOrder = co.Select(x => (string)x).Where(x => !string.IsNullOrWhiteSpace(x)).ToList();
+                    if (j["viewRoles"] is JArray vr)
+                    {
+                        var roles = new List<ViewRole>();
+                        foreach (var x in vr.OfType<JObject>())
+                            roles.Add(new ViewRole
+                            {
+                                Name = (string)x["name"], Match = (string)x["match"],
+                                Classes = x["classes"] is JArray ca ? ca.Select(c => ((string)c ?? "").ToUpperInvariant()).ToList() : null,
+                                Outline = x["outline"]?.Value<bool?>() ?? false,
+                                FerruleListUneven = x["ferruleListUneven"]?.Value<bool?>() ?? false
+                            });
+                        if (roles.Count > 0) rules.ViewRoles = roles;
+                    }
                 }
                 catch { /* defaults */ }
                 return rules;
             }
+        }
+
+        public sealed class ViewRole
+        {
+            public string Name { get; set; }
+            public string Match { get; set; }
+            public List<string> Classes { get; set; }
+            public bool Outline { get; set; }
+            public bool FerruleListUneven { get; set; }
+        }
+
+        /// <summary>Role of a view by its name; null when no role matches (the view gets no generated dims).</summary>
+        public static ViewRole RoleOf(Rules rules, string viewName)
+        {
+            var vn = (viewName ?? "").ToUpperInvariant();
+            foreach (var r in rules.ViewRoles)
+            {
+                try { if (System.Text.RegularExpressions.Regex.IsMatch(vn, r.Match ?? "")) return r; } catch { }
+            }
+            return null;
         }
 
         public sealed class CreatedDim
@@ -367,9 +412,13 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
             AssemblyInstance asm,
             Element host,
             Rules rules,
-            Func<string, DimensionType> resolveStyle)
+            Func<string, DimensionType> resolveStyle,
+            ViewRole role = null)
         {
             var res = new ViewResult { View = view.Name, ViewId = (int)view.Id.Value };
+            role = role ?? RoleOf(rules, view.Name);
+            if (role == null) { res.Skipped.Add("view: no role for this view name (no generated dims)"); return res; }
+            var roleClasses = role.Classes == null ? null : new HashSet<string>(role.Classes.Select(c => c.ToUpperInvariant()));
             var memberIds = new HashSet<long>(asm.GetMemberIds().Select(i => i.Value));
             var right = view.RightDirection.Normalize();
             var up = view.UpDirection.Normalize();
@@ -508,6 +557,7 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
                 if (c == null) continue;
                 if (!memberIds.Contains(fi.Id.Value) && c != "CENTREMARK") continue;
                 if (c == "FERRULE" && !rules.FerruleInsertChains) continue;
+                if (roleClasses != null && !roleClasses.Contains(c) && c != "CENTREMARK") continue;
                 var key = c + "|" + (c == "CP" ? "" : (fi.Symbol?.FamilyName ?? ""));   // plates of every family share a column
                 if (!groups.TryGetValue(key, out var list)) groups[key] = list = new List<FamilyInstance>();
                 list.Add(fi);
@@ -621,6 +671,7 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
 
                     if (cls == "CENTREMARK")
                     {
+                        if (!role.Outline) continue;   // centre mark only on plan views
                         foreach (var fi in items)
                         {
                             var c = Centre(fi); if (c == null) continue;
@@ -740,7 +791,7 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
                                     ov = (row.Count - 1) + " @ " + Math.Round(gaps.Average());
                                     grouped = true;
                                 }
-                                else
+                                else if (!role.FerruleListUneven)
                                 {
                                     res.Skipped.Add(label + ": ferrule row of " + row.Count + " at uneven pitch; not chained (project convention)");
                                     continue;
@@ -765,7 +816,7 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
             }
 
             // ---- panel outline dims: chamfer slivers, profile chains per side, overall total -------------------
-            if (rules.OverallByPlanner)
+            if (rules.OverallByPlanner && role.Outline)
             {
                 foreach (var axis in new[] { "H", "V" })
                 {

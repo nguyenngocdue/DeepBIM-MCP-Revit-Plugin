@@ -165,9 +165,11 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
                 }
                 catch { continue; }
 
+                var role = EmbedDimPlanner.RoleOf(rules, view.Name);
+                if (role == null) continue;   // e.g. legends: the project draws no generated dims there
                 try
                 {
-                    var vr = EmbedDimPlanner.ApplyToView(doc, view, asm, host, rules, name => FindDimType(doc, name, allow));
+                    var vr = EmbedDimPlanner.ApplyToView(doc, view, asm, host, rules, name => FindDimType(doc, name, allow), role);
                     result.EmbedViews.Add(vr);
                     result.Created += vr.Created.Count;
                     foreach (var c in vr.Created) result.AppliedSlots.Add(view.Name + ":" + c.Label + " [" + string.Join(" | ", c.Texts) + "]");
