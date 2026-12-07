@@ -103,7 +103,7 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
                 }
                 vr = EmbedDimPlanner.ApplyToView(doc, view, asm, host, rules, name => ApplyPlanAsCastDims.EnsureCutType(doc, name, allow) ?? ApplyPlanAsCastDims.FindDimType(doc, name, allow), role);
                 var hb = host.get_BoundingBox(null);
-                tidied = hb == null ? 0 : EmbedDimPlanner.TidyTexts(doc, view, (hb.Min + hb.Max) * 0.5, rules, reset: false);
+                tidied = hb == null ? 0 : EmbedDimPlanner.TidyTexts(doc, view, (hb.Min + hb.Max) * 0.5, rules, reset: true);   // from default positions: never stack a second shift on dims already laid out
                 if (t.Commit() != TransactionStatus.Committed)
                     throw new InvalidOperationException("Revit rolled the dimensions back (invalid references). Nothing was changed.");
             }
