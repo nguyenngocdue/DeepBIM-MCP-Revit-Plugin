@@ -450,7 +450,7 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
             n = n.GetLength() < 1e-6 ? view.UpDirection : n.Normalize();
             double Width(string t) => (t ?? "").Length * 0.6 * textPaperMm * scale / MM;           // MS Gothic digits, model ft
             var margin = 0.0;                                                                     // move a number only when it really does not fit (225 holds "225")
-            var level = textPaperMm * 1.6 * scale / MM;    // past Revit's leader threshold: the moved number gets its leader
+            var level = textPaperMm * 1.0 * scale / MM;    // one text height: with the sideways shift Revit still draws the leader, and the number stays inside its own tier
             // lift inward (between the line and the panel edge) when that band is free, else outward
             var lineK = line.Origin.DotProduct(n);
             double edgeK = panelCentre.DotProduct(n);
