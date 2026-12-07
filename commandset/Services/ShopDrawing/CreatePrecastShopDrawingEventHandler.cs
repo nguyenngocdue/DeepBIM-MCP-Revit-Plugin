@@ -474,6 +474,9 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
             if (!string.IsNullOrEmpty(kbDims.ViewName))
                 dimSummary[kbDims.ViewName] = new FilteredElementCollector(doc, new ElementId(kbDims.ViewId))
                     .OfClass(typeof(Dimension)).GetElementCount();
+            foreach (var ev in kbDims.EmbedViews)
+                dimSummary[ev.View] = new FilteredElementCollector(doc, new ElementId(ev.ViewId))
+                    .OfClass(typeof(Dimension)).GetElementCount();
 
             return new
             {
@@ -497,11 +500,20 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
                 kbDim = new
                 {
                     view = kbDims.ViewName,
+                    resolveMode = kbDims.ResolveMode,
                     deleted = kbDims.Deleted,
                     created = kbDims.Created,
                     appliedSlots = kbDims.AppliedSlots,
                     failedSlots = kbDims.FailedSlots,
-                    message = kbDims.Message
+                    neighbors = kbDims.Neighbors,
+                    message = kbDims.Message,
+                    embedDims = kbDims.EmbedViews.Select(v => new
+                    {
+                        view = v.View,
+                        created = v.Created.Select(c => new { c.Label, cls = c.Class, c.Side, c.Style, texts = string.Join(" | ", c.Texts) }),
+                        skipped = v.Skipped,
+                        failed = v.Failed
+                    })
                 }
             };
         }

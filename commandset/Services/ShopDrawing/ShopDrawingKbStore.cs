@@ -169,7 +169,38 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
 
         public static JObject LoadPattern(ActiveKb kb, string panelMark)
         {
+            return LoadPattern(kb, panelMark, doc: null, assemblyId: null);
+        }
+
+        /// <summary>
+        /// Prefer geometry-knn when dataset + assembly are available (cold start / cross-project);
+        /// fall back to token-* then default.json. Styles remapped to DimensionTypes in <paramref name="doc"/>.
+        /// </summary>
+        public static JObject LoadPattern(
+            ActiveKb kb,
+            string panelMark,
+            Autodesk.Revit.DB.Document doc,
+            Autodesk.Revit.DB.ElementId assemblyId)
+        {
             if (kb == null || string.IsNullOrWhiteSpace(kb.RootPath)) return null;
+
+            if (doc != null
+                && assemblyId != null
+                && assemblyId != Autodesk.Revit.DB.ElementId.InvalidElementId
+                && GeoDimPatternResolver.DatasetAvailable())
+            {
+                try
+                {
+                    var geo = GeoDimPatternResolver.Resolve(doc, assemblyId, kb);
+                    if (geo != null && geo["slots"] is JArray slots && slots.Count > 0)
+                        return geo;
+                }
+                catch
+                {
+                    /* fall through to token patterns */
+                }
+            }
+
             var token = ShopDrawingFamilyCatalog.MarkToken(panelMark);
             var patternsDir = Path.Combine(kb.RootPath, "dim-patterns");
             var candidates = new[]
@@ -180,7 +211,13 @@ namespace RevitMCPCommandSet.Services.ShopDrawing
             foreach (var c in candidates)
             {
                 if (!File.Exists(c)) continue;
-                try { return JObject.Parse(File.ReadAllText(c)); }
+                try
+                {
+                    var pat = JObject.Parse(File.ReadAllText(c));
+                    if (doc != null && pat["slots"] is JArray tokSlots)
+                        GeoDimPatternResolver.RemapStylesAndOffsets(tokSlots, doc, kb);
+                    return pat;
+                }
                 catch { /* try next */ }
             }
             return null;
