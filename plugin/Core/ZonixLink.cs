@@ -54,6 +54,9 @@ namespace revit_mcp_plugin.Core
 
         public bool HasKey => !string.IsNullOrEmpty(LoadKey());
 
+        /// <summary>The saved API key, or empty when none is saved.</summary>
+        public string SavedKey => LoadKey() ?? "";
+
         public string ApiBase => LoadSaved()?.ApiBase ?? DefaultApiBase;
 
         private static Saved LoadSaved()

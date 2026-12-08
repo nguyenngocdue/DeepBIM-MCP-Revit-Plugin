@@ -41,7 +41,7 @@ namespace revit_mcp_plugin.Core
     internal sealed class ConnectZonixWindow : Window
     {
         private readonly UIApplication _uiApp;
-        private readonly PasswordBox _key = new PasswordBox { Height = 28, Margin = new Thickness(0, 4, 0, 0) };
+        private readonly System.Windows.Controls.TextBox _key = new System.Windows.Controls.TextBox { Height = 28, Margin = new Thickness(0, 4, 0, 0), VerticalContentAlignment = VerticalAlignment.Center };
         private readonly TextBlock _status = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 0) };
         private readonly Button _connect = new Button { Content = "Connect", MinWidth = 96, Height = 30, IsDefault = true };
         private readonly Button _forget = new Button { Content = "Disconnect", MinWidth = 96, Height = 30, Margin = new Thickness(8, 0, 0, 0) };
@@ -66,10 +66,11 @@ namespace revit_mcp_plugin.Core
             });
             root.Children.Add(new TextBlock
             {
-                Text = link.HasKey ? "Zonix API key (saved; leave empty to keep it)" : "Zonix API key",
+                Text = "Zonix API key",
                 Margin = new Thickness(0, 12, 0, 0),
                 FontWeight = FontWeights.SemiBold,
             });
+            _key.Text = link.SavedKey;
             root.Children.Add(_key);
             _status.Text = link.LastStatus;
             root.Children.Add(_status);
@@ -91,15 +92,17 @@ namespace revit_mcp_plugin.Core
             _forget.Click += (_, __) =>
             {
                 ZonixLink.Instance.Forget();
+                _key.Text = "";
                 _forget.IsEnabled = false;
                 Show("Disconnected. Zonix keeps the saved connection until you delete it there.", false);
+                TaskDialog.Show("Connect to Zonix", "Disconnected.\n\nZonix keeps the saved connection until you delete it there.");
             };
             _close.Click += (_, __) => Close();
         }
 
         private async Task ConnectAsync()
         {
-            string key = _key.Password;
+            string key = _key.Text.Trim();
             string token;
             int port;
             try
@@ -116,6 +119,7 @@ namespace revit_mcp_plugin.Core
             catch (Exception ex)
             {
                 Show("Could not start the MCP service: " + ex.Message, true);
+                TaskDialog.Show("Connect to Zonix", "Could not start the MCP service:\n\n" + ex.Message);
                 return;
             }
 
@@ -124,13 +128,14 @@ namespace revit_mcp_plugin.Core
             try
             {
                 string result = await Task.Run(() => ZonixLink.Instance.Connect(key, port, token));
-                _key.Password = "";
                 _forget.IsEnabled = true;
                 Show(result, false);
+                TaskDialog.Show("Connect to Zonix", "Connected.\n\n" + result);
             }
             catch (Exception ex)
             {
                 Show(ex.Message, true);
+                TaskDialog.Show("Connect to Zonix", "Could not connect to Zonix:\n\n" + ex.Message);
             }
             finally
             {
