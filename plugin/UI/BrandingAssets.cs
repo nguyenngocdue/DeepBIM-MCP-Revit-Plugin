@@ -7,7 +7,7 @@ namespace revit_mcp_plugin.UI
 {
     internal static class BrandingAssets
     {
-        private const string ResourceRoot = "pack://application:,,,/RevitMCPPlugin;component/Resources/";
+        private const string ResourceRoot = "pack://application:,,,/DeepBimRevitMCPlugin;component/Resources/";
 
         private static readonly Uri WindowIconUri = new Uri(ResourceRoot + "deepbim-logo-512.png", UriKind.Absolute);
         private static readonly Uri TitleBarLogoUri = new Uri(ResourceRoot + "deepbim-logo-56.png", UriKind.Absolute);

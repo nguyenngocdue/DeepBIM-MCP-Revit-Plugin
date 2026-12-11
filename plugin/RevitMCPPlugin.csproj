@@ -2,6 +2,8 @@
     <PropertyGroup>
         <OutputType>Library</OutputType>
         <RootNamespace>revit_mcp_plugin</RootNamespace>
+        <!-- Distinct from the HPCE-MCP build of this source (RevitMCPPlugin.dll): same name = .NET loads only one. -->
+        <AssemblyName>DeepBimRevitMCPlugin</AssemblyName>
         <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
         <UseWPF>true</UseWPF>
         <PlatformTarget>x64</PlatformTarget>
@@ -58,7 +60,7 @@
             <RootDir>bin\AddIn $(RevitVersion) $(BaseConfiguration)\</RootDir>
             <AddinDir>$(RootDir)$(AddinFolderName)\</AddinDir>
             <CommandsDir>$(AddinDir)Commands\</CommandsDir>
-            <CommandSetDir>$(CommandsDir)RevitMCPCommandSet\</CommandSetDir>
+            <CommandSetDir>$(CommandsDir)DeepBimMCPCommandSet\</CommandSetDir>
             <CommandSetVersionDir>$(CommandSetDir)$(RevitVersion)\</CommandSetVersionDir>
             <CommandJsonSrc>$(ProjectDir)..\command.json</CommandJsonSrc>
             <CommandSetBinDir>$(ProjectDir)..\commandset\bin\$(Configuration)\$(RevitTFM)\</CommandSetBinDir>
@@ -91,11 +93,11 @@
             <_RegistryFull>$(ProjectDir)$(CommandsDir)commandRegistry.json</_RegistryFull>
         </PropertyGroup>
         <Exec Command="powershell -NoProfile -Command &quot;$c = [System.IO.File]::ReadAllText('$(CommandJsonSrc)'); $c = $c -replace '\{VERSION\}', '$(RevitVersion)'; [System.IO.File]::WriteAllText('$(ProjectDir)$(CommandSetDir)command.json', $c, [System.Text.UTF8Encoding]::new($false)); [System.IO.File]::WriteAllText('$(ProjectDir)$(CommandsDir)commandRegistry.json', $c, [System.Text.UTF8Encoding]::new($false))&quot;" Condition="Exists('$(CommandJsonSrc)')" WorkingDirectory="$(ProjectDir)" />
-        <ItemGroup Condition="Exists('$(CommandSetBinDir)RevitMCPCommandSet.dll')">
+        <ItemGroup Condition="Exists('$(CommandSetBinDir)DeepBimMCPCommandSet.dll')">
             <CommandSetBinaries Include="$(CommandSetBinDir)*.dll" />
             <CommandSetBinaries Include="$(CommandSetBinDir)*.pdb" />
         </ItemGroup>
-        <Copy SourceFiles="@(CommandSetBinaries)" DestinationFolder="$(CommandSetVersionDir)" Condition="Exists('$(CommandSetBinDir)RevitMCPCommandSet.dll')" />
+        <Copy SourceFiles="@(CommandSetBinaries)" DestinationFolder="$(CommandSetVersionDir)" Condition="Exists('$(CommandSetBinDir)DeepBimMCPCommandSet.dll')" />
 
         <!-- Dev: write Commands path to AppData for Settings when running from Add-in Manager -->
         <PropertyGroup Condition="'$(BaseConfiguration)'=='Debug'">

@@ -4,7 +4,7 @@ using Newtonsoft.Json.Linq;
 namespace DeepBimMCPTools
 {
     /// <summary>
-    /// Gọi trực tiếp command trong RevitMCPCommandSet (không cần MCP server).
+    /// Gọi trực tiếp command trong DeepBimMCPCommandSet (không cần MCP server).
     /// Dùng cho panel Tools để test từng chức năng.
     /// </summary>
     public static class DirectCommandInvoker

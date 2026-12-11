@@ -16,7 +16,7 @@ namespace DeepBimMCPTools
 
             string pluginDir = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
             string version = uiApp.Application.VersionNumber;
-            string assemblyPath = Path.Combine(pluginDir, "Commands", "RevitMCPCommandSet", version, "RevitMCPCommandSet.dll");
+            string assemblyPath = Path.Combine(pluginDir, "Commands", "DeepBimMCPCommandSet", version, "DeepBimMCPCommandSet.dll");
 
             if (!File.Exists(assemblyPath))
                 throw new FileNotFoundException($"Command set not found: {assemblyPath}. Build the solution and load add-in from plugin output.");
@@ -49,7 +49,7 @@ namespace DeepBimMCPTools
                 return command.Execute(parameters, requestId);
             }
 
-            throw new InvalidOperationException($"Command '{methodName}' not found in RevitMCPCommandSet.");
+            throw new InvalidOperationException($"Command '{methodName}' not found in DeepBimMCPCommandSet.");
         }
     }
 }

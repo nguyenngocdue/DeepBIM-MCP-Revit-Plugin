@@ -10,7 +10,7 @@
     <Page.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
-                <ResourceDictionary Source="pack://application:,,,/RevitMCPPlugin;component/Resources/Styles/Styles.xaml"/>
+                <ResourceDictionary Source="pack://application:,,,/DeepBimRevitMCPlugin;component/Resources/Styles/Styles.xaml"/>
             </ResourceDictionary.MergedDictionaries>
             <!-- Local style: không phụ thuộc merged dict để tránh không cập nhật khi load trong Frame -->
             <Style x:Key="CommandSetItemStyle" TargetType="ListBoxItem">

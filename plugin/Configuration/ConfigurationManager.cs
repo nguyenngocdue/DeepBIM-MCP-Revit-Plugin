@@ -60,7 +60,7 @@ namespace revit_mcp_plugin.Configuration
         private void LoadFromCommandSetFallback()
         {
             string commandsDir = PathManager.GetCommandsDirectoryPath();
-            string path = Path.Combine(commandsDir, "RevitMCPCommandSet", "command.json");
+            string path = Path.Combine(commandsDir, "DeepBimMCPCommandSet", "command.json");
             try
             {
                 if (!File.Exists(path)) return;
@@ -101,7 +101,7 @@ namespace revit_mcp_plugin.Configuration
         private void MergeFromCommandSet()
         {
             string commandsDir = PathManager.GetCommandsDirectoryPath();
-            string path = Path.Combine(commandsDir, "RevitMCPCommandSet", "command.json");
+            string path = Path.Combine(commandsDir, "DeepBimMCPCommandSet", "command.json");
             try
             {
                 if (!File.Exists(path)) return;

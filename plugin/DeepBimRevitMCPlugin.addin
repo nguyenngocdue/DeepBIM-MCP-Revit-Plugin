@@ -2,9 +2,9 @@
 <RevitAddIns>
   <AddIn Type="Application">
     <Name>DeepBim-MCP</Name>
-    <Assembly>DeepBimRevitMCPlugin/RevitMCPPlugin.dll</Assembly>
+    <Assembly>DeepBimRevitMCPlugin/DeepBimRevitMCPlugin.dll</Assembly>
     <FullClassName>revit_mcp_plugin.Core.Application</FullClassName>
-    <ClientId>7A3B8C2D-4E5F-6A7B-8C9D-0E1F2A3B4C5D</ClientId>
+    <ClientId>97F57663-2BC4-403C-ACD1-8157609A688D</ClientId>
     <VendorId>DeepBim-MCP</VendorId>
     <VendorDescription>DeepBim-MCP - AI-Powered BIM Automation for Revit. Author: Nguyễn Ngọc Duệ</VendorDescription>
   </AddIn>

@@ -53,12 +53,12 @@ namespace revit_mcp_plugin.Utils
                 }
             }
 
-            // Method 3: Search loaded assemblies for RevitMCPPlugin (only if writable)
+            // Method 3: Search loaded assemblies for DeepBimRevitMCPlugin (only if writable)
             foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
             {
                 try
                 {
-                    if (asm.GetName().Name == "RevitMCPPlugin" && !string.IsNullOrEmpty(asm.Location))
+                    if (asm.GetName().Name == "DeepBimRevitMCPlugin" && !string.IsNullOrEmpty(asm.Location))
                     {
                         string dir = Path.GetDirectoryName(asm.Location);
                         if (!string.IsNullOrEmpty(dir) && Directory.Exists(dir) && IsWritablePluginPath(dir))
@@ -103,7 +103,7 @@ namespace revit_mcp_plugin.Utils
                 {
                     try
                     {
-                        if (asm.GetName().Name == "RevitMCPPlugin" && !string.IsNullOrEmpty(asm.Location))
+                        if (asm.GetName().Name == "DeepBimRevitMCPlugin" && !string.IsNullOrEmpty(asm.Location))
                         {
                             string dir = Path.GetDirectoryName(asm.Location);
                             if (!string.IsNullOrEmpty(dir) && Directory.Exists(dir))

@@ -193,9 +193,9 @@ namespace revit_mcp_plugin.UI
                 if (commandSets.Count == 0)
                 {
                     string msg = "No command sets found.\n\n";
-                    msg += "• Dev: Build full solution (Plugin + RevitMCPCommandSet), then load add-in from Add-in Manager → plugin\\bin\\AddIn <version> Debug (version from RevitVersions.json).\n";
+                    msg += "• Dev: Build full solution (Plugin + DeepBimMCPCommandSet), then load add-in from Add-in Manager → plugin\\bin\\AddIn <version> Debug (version from RevitVersions.json).\n";
                     msg += "• Deploy: Run setup-revit-addin.ps1 to copy to AppData.\n\n";
-                    msg += "Check: Commands\\RevitMCPCommandSet\\command.json and Commands\\RevitMCPCommandSet\\<version>\\RevitMCPCommandSet.dll.";
+                    msg += "Check: Commands\\DeepBimMCPCommandSet\\command.json and Commands\\DeepBimMCPCommandSet\\<version>\\DeepBimMCPCommandSet.dll.";
                     MessageBox.Show(msg, "No Command Sets", MessageBoxButton.OK, MessageBoxImage.Information);
                 }
             }

@@ -33,7 +33,7 @@ $buildPluginScript = Join-Path $scriptDir 'Build-RevitVersions.ps1'
 $buildInstallerScript = Join-Path $rootDir 'installers\msi\Build-Installer.ps1'
 $addinRoot = Join-Path $rootDir "plugin\bin\AddIn $RevitVersion $baseConfiguration"
 $addinFolder = Join-Path $addinRoot 'DeepBimRevitMCPlugin'
-$commandSetDll = Join-Path $addinFolder "Commands\RevitMCPCommandSet\$RevitVersion\RevitMCPCommandSet.dll"
+$commandSetDll = Join-Path $addinFolder "Commands\DeepBimMCPCommandSet\$RevitVersion\DeepBimMCPCommandSet.dll"
 $msiPath = Join-Path $rootDir "installers\msi\output\DeepBimMCP-Revit$RevitVersion-v$ProductVersion.msi"
 
 function Assert-PathExists {
@@ -68,11 +68,11 @@ if (-not $SkipPluginBuild) {
 
 Write-Host "`n[2/3] Verifying add-in payload..." -ForegroundColor Green
 Assert-PathExists (Join-Path $addinRoot 'DeepBimRevitMCPlugin.addin') "Add-in manifest was not generated."
-Assert-PathExists (Join-Path $addinFolder 'RevitMCPPlugin.dll') "Main plugin DLL was not generated."
+Assert-PathExists (Join-Path $addinFolder 'DeepBimRevitMCPlugin.dll') "Main plugin DLL was not generated."
 Assert-PathExists (Join-Path $addinFolder 'RevitMCPSDK.dll') "Revit MCP SDK DLL was not generated."
 Assert-PathExists (Join-Path $addinFolder 'CommandDeepBimMCPTools.dll') "Tool command DLL was not generated."
 Assert-PathExists (Join-Path $addinFolder 'Commands\commandRegistry.json') "Command registry was not generated."
-Assert-PathExists (Join-Path $addinFolder 'Commands\RevitMCPCommandSet\command.json') "Command manifest was not generated."
+Assert-PathExists (Join-Path $addinFolder 'Commands\DeepBimMCPCommandSet\command.json') "Command manifest was not generated."
 Assert-PathExists $commandSetDll "Command set DLL was not generated."
 Write-Host "Payload OK: $addinRoot" -ForegroundColor Green
 

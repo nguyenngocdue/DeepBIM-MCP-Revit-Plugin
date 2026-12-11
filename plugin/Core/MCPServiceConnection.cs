@@ -39,7 +39,7 @@ namespace revit_mcp_plugin.Core
         private void ResolvePluginDirectory()
         {
             var pluginAsm = AppDomain.CurrentDomain.GetAssemblies()
-                .FirstOrDefault(a => a.GetName().Name == "RevitMCPPlugin");
+                .FirstOrDefault(a => a.GetName().Name == "DeepBimRevitMCPlugin");
 
             if (pluginAsm != null)
             {

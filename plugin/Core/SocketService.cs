@@ -71,7 +71,10 @@ namespace revit_mcp_plugin.Core
 
         public bool IsRunning => _isRunning;
         public int Port => _port;
-        public int HttpPort => HTTP_PORT;
+        /// <summary>The HTTP port actually bound: 9080, or the next free one up to 9089 when another add-in
+        /// built from this source (HPCE-MCP) already holds 9080.</summary>
+        public int HttpPort => _httpPort;
+        private int _httpPort = HTTP_PORT;
         /// <summary>A caller counts as connected for this long after its last request.</summary>
         public static readonly TimeSpan FreshFor = TimeSpan.FromSeconds(60);
         public ClientSighting LastClient => _lastClient;
@@ -163,9 +166,27 @@ namespace revit_mcp_plugin.Core
                 _httpToken = LoadOrCreateHttpToken();
                 _logger.Info($"HTTP token ready at {HttpTokenFilePath}");
 
-                // Use TcpListener to avoid HttpListener permission issues on Windows
-                var tcpHttp = new TcpListener(IPAddress.Any, httpPort);
-                tcpHttp.Start();
+                // Use TcpListener to avoid HttpListener permission issues on Windows.
+                // 9080 may belong to another add-in built from this source (HPCE-MCP): take the next free port.
+                TcpListener tcpHttp = null;
+                for (int candidate = httpPort; candidate < httpPort + 10; candidate++)
+                {
+                    try
+                    {
+                        tcpHttp = new TcpListener(IPAddress.Any, candidate);
+                        tcpHttp.Start();
+                        break;
+                    }
+                    catch (SocketException)
+                    {
+                        try { tcpHttp?.Stop(); } catch { }
+                        tcpHttp = null;
+                        _logger.Warning($"HTTP port {candidate} is in use (another MCP add-in?), trying {candidate + 1}");
+                    }
+                }
+                if (tcpHttp == null) throw new SocketException((int)SocketError.AddressAlreadyInUse);
+                httpPort = ((IPEndPoint)tcpHttp.LocalEndpoint).Port;
+                _httpPort = httpPort;
 
                 var thread = new Thread(() => AcceptHttpConnections(tcpHttp))
                 {
@@ -346,7 +367,7 @@ namespace revit_mcp_plugin.Core
                     else if (method == "GET")
                     {
                         bool hasTok = !string.IsNullOrEmpty(_httpToken);
-                        responseBody = $"{{\"status\":\"running\",\"port\":{_port},\"httpPort\":{HTTP_PORT},\"hasToken\":{(hasTok ? "true" : "false")}}}";
+                        responseBody = $"{{\"status\":\"running\",\"port\":{_port},\"httpPort\":{_httpPort},\"hasToken\":{(hasTok ? "true" : "false")}}}";
                         // Note: never return the token value over HTTP
                         statusCode = 200;
                     }

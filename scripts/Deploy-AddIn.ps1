@@ -33,7 +33,7 @@ New-Item -ItemType Directory -Force -Path $dstRoot | Out-Null
 Copy-Item -Path (Join-Path $src 'DeepBimRevitMCPlugin.addin') -Destination $dstRoot -Force
 Copy-Item -Path (Join-Path $src 'DeepBimRevitMCPlugin') -Destination $dstRoot -Recurse -Force
 
-$dll = Join-Path $dstRoot "DeepBimRevitMCPlugin\Commands\RevitMCPCommandSet\$RevitVersion\RevitMCPCommandSet.dll"
+$dll = Join-Path $dstRoot "DeepBimRevitMCPlugin\Commands\DeepBimMCPCommandSet\$RevitVersion\DeepBimMCPCommandSet.dll"
 $reg = Join-Path $dstRoot "DeepBimRevitMCPlugin\Commands\commandRegistry.json"
 Write-Host "Deployed to $dstRoot" -ForegroundColor Green
 Write-Host ("  CommandSet DLL : {0}  ({1})" -f $dll, (Get-Item $dll).LastWriteTime)
