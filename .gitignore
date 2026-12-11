@@ -11,5 +11,10 @@ server/node_modules/
 
 # Logs
 *.log
-/installers
+# Installer sources are tracked; build output, npm staging and generated WiX fragments are not.
+/installers/msi/bin/
+/installers/msi/obj/
+/installers/msi/output/
+/installers/msi/branding/
+/installers/msi/Server*.wxs
 .worktrees/

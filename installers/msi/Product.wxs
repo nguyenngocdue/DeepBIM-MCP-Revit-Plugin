@@ -1,0 +1,264 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  DeepBim Revit MCP Plugin — WiX v5 Installer
+
+  What this installs:
+    1. Revit plugin DLL + deps  →  %APPDATA%\Autodesk\Revit\Addins\{year}\
+       - DeepBimRevitMCPlugin.addin  (tells Revit to load the DLL)
+       - DeepBimRevitMCPlugin\DeepBimRevitMCPlugin.dll + dependencies
+       - DeepBimRevitMCPlugin\Commands\commandRegistry.json
+       - DeepBimRevitMCPlugin\Commands\DeepBimMCPCommandSet\{year}\DeepBimMCPCommandSet.dll
+
+    2. Node.js MCP Server  →  %APPDATA%\Autodesk\Revit\Addins\{year}\DeepBimRevitMCPlugin\server\
+       - build\index.js + all compiled TypeScript files
+       - node_modules\  (production dependencies)
+       - package.json
+
+    3. Registry key  →  HKCU\SOFTWARE\DeepBim\Revit-MCP
+       - ServerPath  =  path to build\index.js  (for VS Code mcp.json config)
+       - InstallFolder
+-->
+
+<!-- Override these via .wixproj DefineConstants or -d command line flags -->
+<?ifndef ProductVersion ?>
+  <?define ProductVersion = "1.0.0" ?>
+<?endif?>
+<?ifndef RevitVersion ?>
+  <?define RevitVersion = "2025" ?>
+<?endif?>
+<!-- One UpgradeCode per Revit year, so the 2024 / 2025 / 2026 MSIs install side by side instead of
+     each one removing the other (one shared code before v4.4.1). 2025 keeps the old shared code so it
+     upgrades in place; the other years also remove an install that still carries the old shared code. -->
+<?if $(var.RevitVersion) = 2025 ?>
+  <?define UpgradeCode = "{B3D2E47A-9F61-4A2C-87E4-1C0B5F3A8D92}" ?>
+<?elseif $(var.RevitVersion) = 2024 ?>
+  <?define UpgradeCode = "{54FDF7D1-ABA1-427D-9B54-2C9167AB4D95}" ?>
+<?elseif $(var.RevitVersion) = 2026 ?>
+  <?define UpgradeCode = "{1AD4F472-E625-4B56-9AD7-0A4D234090ED}" ?>
+<?elseif $(var.RevitVersion) = 2027 ?>
+  <?define UpgradeCode = "{DA282AC1-0547-46E0-907D-755C902819E6}" ?>
+<?else?>
+  <?error Unknown RevitVersion $(var.RevitVersion): add an UpgradeCode for it ?>
+<?endif?>
+<?ifndef PluginBinDir ?>
+  <?define PluginBinDir = "..\..\plugin\bin\AddIn $(var.RevitVersion) Release" ?>
+<?endif?>
+<?ifndef ServerSrcDir ?>
+  <?define ServerSrcDir = "..\..\..\..\revit-mcp-server" ?>
+<?endif?>
+<?ifndef ServerBuildDir ?>
+  <?define ServerBuildDir = "$(var.ServerSrcDir)\build" ?>
+<?endif?>
+<?ifndef ServerNodeModulesDir ?>
+  <?define ServerNodeModulesDir = "$(var.ServerSrcDir)\node_modules" ?>
+<?endif?>
+<?ifndef ServerPublicDir ?>
+  <?define ServerPublicDir = "$(var.ServerSrcDir)\public" ?>
+<?endif?>
+<?ifndef ServerViewsDir ?>
+  <?define ServerViewsDir = "$(var.ServerSrcDir)\views" ?>
+<?endif?>
+
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+
+  <Package Name="DeepBim Revit MCP $(var.RevitVersion) v$(var.ProductVersion)"
+           Version="$(var.ProductVersion)"
+           Manufacturer="DeepBim"
+           UpgradeCode="$(var.UpgradeCode)"
+           InstallerVersion="500"
+           Scope="perUser">
+
+    <SummaryInformation Description="DeepBim Revit MCP Plugin — AI Integration for Revit" />
+
+    <MajorUpgrade AllowSameVersionUpgrades="yes"
+                  DowngradeErrorMessage="A newer version of [ProductName] is already installed." />
+<?if $(var.RevitVersion) != 2025 ?>
+    <!-- Before v4.4.1 every year's MSI shared one UpgradeCode (the one 2025 still uses): remove such a
+         pre-4.4.1 install too. Capped at 4.4.1 on purpose, so a 2025 install of 4.4.1 or newer is never
+         removed by another year's MSI. -->
+    <Upgrade Id="{B3D2E47A-9F61-4A2C-87E4-1C0B5F3A8D92}">
+      <UpgradeVersion Minimum="0.0.0" Maximum="4.4.1" IncludeMaximum="no" Property="OLDSHAREDCODEFOUND" />
+    </Upgrade>
+<?endif?>
+    <MediaTemplate EmbedCab="yes" />
+
+    <!-- ================================================================ -->
+    <!-- Directories                                                       -->
+    <!-- ================================================================ -->
+
+    <!-- %APPDATA%\Autodesk\Revit\Addins\{year}\ — Revit add-in and bundled MCP server -->
+    <StandardDirectory Id="AppDataFolder">
+      <Directory Id="DIR_Autodesk" Name="Autodesk">
+        <Directory Id="DIR_Revit" Name="Revit">
+          <Directory Id="DIR_Addins" Name="Addins">
+            <Directory Id="DIR_RevitVersion" Name="$(var.RevitVersion)">
+              <Directory Id="INSTALLFOLDER" Name="DeepBimRevitMCPlugin">
+                <Directory Id="DIR_Server" Name="server" />
+                <Directory Id="DIR_Commands" Name="Commands">
+                  <Directory Id="DIR_CommandSet" Name="DeepBimMCPCommandSet">
+                    <Directory Id="DIR_CommandSetVersion" Name="$(var.RevitVersion)" />
+                  </Directory>
+                </Directory>
+              </Directory>
+            </Directory>
+          </Directory>
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+
+    <!-- ================================================================ -->
+    <!-- Components — Revit Plugin                                         -->
+    <!-- ================================================================ -->
+
+    <!-- .addin manifest — goes in %APPDATA%\Autodesk\Revit\Addins\{year}\ -->
+    <Component Id="Comp_AddinManifest" Directory="DIR_RevitVersion" Guid="*">
+      <File Source="$(var.PluginBinDir)\DeepBimRevitMCPlugin.addin" KeyPath="yes" />
+    </Component>
+
+    <!-- Core plugin DLLs and data files -->
+    <ComponentGroup Id="RevitPluginFiles" Directory="INSTALLFOLDER">
+      <Component Id="Comp_RevitMCPPlugin" Guid="*">
+        <File Source="$(var.PluginBinDir)\DeepBimRevitMCPlugin\DeepBimRevitMCPlugin.dll" KeyPath="yes" />
+      </Component>
+      <Component Id="Comp_RevitMCPSDK" Guid="*">
+        <File Source="$(var.PluginBinDir)\DeepBimRevitMCPlugin\RevitMCPSDK.dll" KeyPath="yes" />
+      </Component>
+      <Component Id="Comp_CommandDeepBimMCPTools" Guid="*">
+        <File Source="$(var.PluginBinDir)\DeepBimRevitMCPlugin\CommandDeepBimMCPTools.dll" KeyPath="yes" />
+      </Component>
+      <Component Id="Comp_ClosedXML" Guid="*">
+        <File Source="$(var.PluginBinDir)\DeepBimRevitMCPlugin\ClosedXML.dll" KeyPath="yes" />
+      </Component>
+      <Component Id="Comp_ClosedXMLParser" Guid="*">
+        <File Source="$(var.PluginBinDir)\DeepBimRevitMCPlugin\ClosedXML.Parser.dll" KeyPath="yes" />
+      </Component>
+      <Component Id="Comp_DocumentFormatOpenXml" Guid="*">
+        <File Source="$(var.PluginBinDir)\DeepBimRevitMCPlugin\DocumentFormat.OpenXml.dll" KeyPath="yes" />
+      </Component>
+      <Component Id="Comp_DocumentFormatOpenXmlFramework" Guid="*">
+        <File Source="$(var.PluginBinDir)\DeepBimRevitMCPlugin\DocumentFormat.OpenXml.Framework.dll" KeyPath="yes" />
+      </Component>
+      <Component Id="Comp_ExcelNumberFormat" Guid="*">
+        <File Source="$(var.PluginBinDir)\DeepBimRevitMCPlugin\ExcelNumberFormat.dll" KeyPath="yes" />
+      </Component>
+      <Component Id="Comp_RBush" Guid="*">
+        <File Source="$(var.PluginBinDir)\DeepBimRevitMCPlugin\RBush.dll" KeyPath="yes" />
+      </Component>
+      <Component Id="Comp_SixLabors" Guid="*">
+        <File Source="$(var.PluginBinDir)\DeepBimRevitMCPlugin\SixLabors.Fonts.dll" KeyPath="yes" />
+      </Component>
+      <?if "$(var.RevitVersion)" != "2024" ?>
+        <Component Id="Comp_WinRT" Guid="*">
+          <File Source="$(var.PluginBinDir)\DeepBimRevitMCPlugin\WinRT.Runtime.dll" KeyPath="yes" />
+        </Component>
+        <Component Id="Comp_MicrosoftWindowsSDK" Guid="*">
+          <File Source="$(var.PluginBinDir)\DeepBimRevitMCPlugin\Microsoft.Windows.SDK.NET.dll" KeyPath="yes" />
+        </Component>
+      <?endif?>
+      <Component Id="Comp_RevitVersionsJson" Guid="*">
+        <File Source="$(var.PluginBinDir)\DeepBimRevitMCPlugin\RevitVersions.json" KeyPath="yes" />
+      </Component>
+      <Component Id="Comp_EnvJson" Guid="*">
+        <File Source="$(var.PluginBinDir)\DeepBimRevitMCPlugin\deepbim-mcp.env.json" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <!-- Commands folder -->
+    <Component Id="Comp_CommandRegistry" Directory="DIR_Commands" Guid="*">
+      <File Source="$(var.PluginBinDir)\DeepBimRevitMCPlugin\Commands\commandRegistry.json" KeyPath="yes" />
+    </Component>
+
+    <Component Id="Comp_CommandJson" Directory="DIR_CommandSet" Guid="*">
+      <File Source="$(var.PluginBinDir)\DeepBimRevitMCPlugin\Commands\DeepBimMCPCommandSet\command.json" KeyPath="yes" />
+    </Component>
+
+    <Component Id="Comp_CommandSetDll" Directory="DIR_CommandSetVersion" Guid="*">
+      <File Source="$(var.PluginBinDir)\DeepBimRevitMCPlugin\Commands\DeepBimMCPCommandSet\$(var.RevitVersion)\DeepBimMCPCommandSet.dll" KeyPath="yes" />
+    </Component>
+
+    <!-- ================================================================ -->
+    <!-- Components — MCP Server                                           -->
+    <!-- ================================================================ -->
+
+    <Component Id="Comp_ServerPackageJson" Directory="DIR_Server" Guid="*" Bitness="always64">
+      <File Source="$(var.ServerSrcDir)\package.json" KeyPath="yes" />
+    </Component>
+
+    <!-- ================================================================ -->
+    <!-- Components — Registry                                             -->
+    <!-- ================================================================ -->
+
+    <Component Id="Comp_Registry" Directory="INSTALLFOLDER" Guid="*" Bitness="always64">
+      <RegistryValue Root="HKCU"
+                     Key="SOFTWARE\DeepBim\Revit-MCP"
+                     Name="ServerPath"
+                     Value="[DIR_Server_build]index.js"
+                     Type="string"
+                     KeyPath="yes" />
+      <RegistryValue Root="HKCU"
+                     Key="SOFTWARE\DeepBim\Revit-MCP"
+                     Name="InstallFolder"
+                     Value="[INSTALLFOLDER]"
+                     Type="string" />
+      <RegistryValue Root="HKCU"
+                     Key="SOFTWARE\DeepBim\Revit-MCP"
+                     Name="RevitVersion"
+                     Value="$(var.RevitVersion)"
+                     Type="string" />
+      <RegistryValue Root="HKCU"
+                     Key="SOFTWARE\DeepBim\Revit-MCP"
+                     Name="Version"
+                     Value="$(var.ProductVersion)"
+                     Type="string" />
+    </Component>
+
+    <!-- ================================================================ -->
+    <!-- Feature                                                           -->
+    <!-- ================================================================ -->
+
+    <Feature Id="ProductFeature"
+             Title="DeepBim Revit MCP Plugin"
+             Description="Installs the Revit MCP Plugin and Node.js MCP Server."
+             Level="1">
+      <ComponentRef Id="Comp_AddinManifest" />
+      <ComponentGroupRef Id="RevitPluginFiles" />
+      <ComponentRef Id="Comp_CommandRegistry" />
+      <ComponentRef Id="Comp_CommandJson" />
+      <ComponentRef Id="Comp_CommandSetDll" />
+      <ComponentGroupRef Id="ServerBuildFiles" />
+      <ComponentGroupRef Id="ServerNodeModulesFiles" />
+      <ComponentGroupRef Id="ServerPublicFiles" />
+      <ComponentGroupRef Id="ServerViewsFiles" />
+      <ComponentRef Id="Comp_ServerPackageJson" />
+      <ComponentRef Id="Comp_Registry" />
+    </Feature>
+
+    <!-- ================================================================ -->
+    <!-- UI                                                                -->
+    <!-- ================================================================ -->
+
+    <!--
+      WixUI_InstallDir shows: Welcome → License Agreement → InstallDir → Progress → Finish
+      WixUILicenseRtf must be defined to enable the License Agreement dialog.
+    -->
+    <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
+
+    <!-- ================================================================ -->
+    <!-- Branding                                                          -->
+    <!-- ================================================================ -->
+
+    <!-- Banner: shown at top of every dialog (493 × 58 px) -->
+    <WixVariable Id="WixUIBannerBmp"  Value="branding\WixUIBanner.png" />
+    <!-- Dialog background: shown on Welcome / Finish dialogs (493 × 312 px) -->
+    <WixVariable Id="WixUIDialogBmp" Value="branding\WixUIDialog.png" />
+
+    <!-- License agreement RTF — shown on the License Agreement dialog -->
+    <WixVariable Id="WixUILicenseRtf" Value="License.rtf" />
+
+    <!-- Add/Remove Programs icon -->
+    <Icon Id="ProductIcon" SourceFile="..\..\plugin\Resources\deepbim-logo-512.png" />
+    <Property Id="ARPPRODUCTICON" Value="ProductIcon" />
+
+  </Package>
+</Wix>

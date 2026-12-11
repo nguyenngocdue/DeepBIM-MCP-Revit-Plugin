@@ -1,0 +1,33 @@
+<Project Sdk="WixToolset.Sdk/5.0.2">
+
+  <PropertyGroup>
+    <!-- Product version — override via: dotnet build /p:ProductVersion=2.0.0 -->
+    <ProductVersion Condition="'$(ProductVersion)' == ''">2.0.0</ProductVersion>
+
+    <!-- Revit target version — override via: dotnet build /p:RevitVersion=2025 -->
+    <RevitVersion Condition="'$(RevitVersion)' == ''">2025</RevitVersion>
+
+    <!-- Output MSI name -->
+    <OutputName>DeepBimMCP-Revit$(RevitVersion)-v$(ProductVersion)</OutputName>
+    <InstallerPlatform>x64</InstallerPlatform>
+    <SuppressIces>ICE38;ICE64</SuppressIces>
+
+    <!-- Source directories passed as WiX preprocessor variables.        -->
+    <!-- Paths are relative to THIS .wixproj file location.              -->
+    <_PluginBinDir>$(MSBuildProjectDirectory)\..\..\plugin\bin\AddIn $(RevitVersion) Release</_PluginBinDir>
+    <ServerSrcDir Condition="'$(ServerSrcDir)' == ''">$(MSBuildProjectDirectory)\..\..\..\..\revit-mcp-server</ServerSrcDir>
+    <ServerBuildDir Condition="'$(ServerBuildDir)' == ''">$(ServerSrcDir)\build</ServerBuildDir>
+    <ServerNodeModulesDir Condition="'$(ServerNodeModulesDir)' == ''">$(ServerSrcDir)\node_modules</ServerNodeModulesDir>
+    <ServerPublicDir Condition="'$(ServerPublicDir)' == ''">$(ServerSrcDir)\public</ServerPublicDir>
+    <ServerViewsDir Condition="'$(ServerViewsDir)' == ''">$(ServerSrcDir)\views</ServerViewsDir>
+    <DefineConstants>ProductVersion=$(ProductVersion);RevitVersion=$(RevitVersion);PluginBinDir=$(_PluginBinDir);ServerBuildDir=$(ServerBuildDir);ServerNodeModulesDir=$(ServerNodeModulesDir);ServerSrcDir=$(ServerSrcDir);ServerPublicDir=$(ServerPublicDir);ServerViewsDir=$(ServerViewsDir)</DefineConstants>
+  </PropertyGroup>
+
+  <!-- WiX extension for the standard installer UI dialog set -->
+  <ItemGroup>
+    <PackageReference Include="WixToolset.UI.wixext" Version="5.0.2" />
+  </ItemGroup>
+
+  <!-- WiX source files (all .wxs in this folder are included automatically) -->
+
+</Project>
