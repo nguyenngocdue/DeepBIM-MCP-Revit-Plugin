@@ -15,6 +15,30 @@ using revit_mcp_plugin.Utils;
 
 namespace revit_mcp_plugin.Core
 {
+    /// <summary>One authenticated HTTP call into the plugin.</summary>
+    public sealed class ClientSighting
+    {
+        public string Name { get; }
+        public string Method { get; }
+        public DateTime Utc { get; }
+
+        public ClientSighting(string name, string method, DateTime utc)
+        {
+            Name = name;
+            Method = method;
+            Utc = utc;
+        }
+
+        public bool IsFresh => DateTime.UtcNow - Utc <= SocketService.FreshFor;
+
+        public static bool IsZonixName(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return false;
+            return name.Equals("Zonix", StringComparison.OrdinalIgnoreCase)
+                || name.StartsWith("Zonix ", StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
     public class SocketService
     {
         private static SocketService _instance;
@@ -48,10 +72,18 @@ namespace revit_mcp_plugin.Core
         public bool IsRunning => _isRunning;
         public int Port => _port;
         public int HttpPort => HTTP_PORT;
+        /// <summary>A caller counts as connected for this long after its last request.</summary>
+        public static readonly TimeSpan FreshFor = TimeSpan.FromSeconds(60);
+        public ClientSighting LastClient => _lastClient;
+        public ClientSighting LastZonix => _lastZonix;
+        /// <summary>Raised on a background thread after an authenticated request arrives.</summary>
+        public event Action ClientSeen;
         /// <summary>Current HTTP auth token (created on Start). Empty until Start.</summary>
         public string HttpToken => _httpToken ?? "";
         private bool _isInitialized;
         private string _httpToken;
+        private ClientSighting _lastClient;
+        private ClientSighting _lastZonix;
 
         private const int DEFAULT_PORT = 8080;
         private const int MAX_PORT = 8099;
@@ -179,6 +211,55 @@ namespace revit_mcp_plugin.Core
             return token;
         }
 
+        private void NoteClient(string requestText, string jsonBody)
+        {
+            string name = HeaderValue(requestText, "X-Revit-Client");
+            if (string.IsNullOrWhiteSpace(name)) name = "Tunnel";
+            name = CleanClientName(name);
+            string rpc = "call";
+            try
+            {
+                var body = JObject.Parse(jsonBody ?? "");
+                string methodName = body["method"]?.ToString();
+                if (!string.IsNullOrWhiteSpace(methodName))
+                    rpc = CleanClientName(methodName);
+            }
+            catch { }
+
+            var sighting = new ClientSighting(name, rpc, DateTime.UtcNow);
+            _lastClient = sighting;
+            if (ClientSighting.IsZonixName(name))
+                _lastZonix = sighting;
+            try { ClientSeen?.Invoke(); } catch { }
+        }
+
+        private static string HeaderValue(string requestText, string headerName)
+        {
+            int headerEnd = requestText.IndexOf("\r\n\r\n", StringComparison.Ordinal);
+            string headers = headerEnd >= 0 ? requestText.Substring(0, headerEnd) : requestText;
+            string prefix = headerName + ":";
+            foreach (var raw in headers.Split('\n'))
+            {
+                var line = raw.TrimEnd('\r');
+                if (line.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                    return line.Substring(prefix.Length).Trim();
+            }
+            return "";
+        }
+
+        private static string CleanClientName(string raw)
+        {
+            var chars = new StringBuilder();
+            foreach (char c in raw.Trim())
+            {
+                if (char.IsLetterOrDigit(c) || c == ' ' || c == '-' || c == '_' || c == '.')
+                    chars.Append(c);
+                if (chars.Length >= 32) break;
+            }
+            string cleaned = chars.ToString().Trim();
+            return string.IsNullOrEmpty(cleaned) ? "Tunnel" : cleaned;
+        }
+
         private bool HasValidHttpToken(string requestText)
         {
             if (string.IsNullOrEmpty(_httpToken)) return true;
@@ -252,7 +333,7 @@ namespace revit_mcp_plugin.Core
                     string corsHeaders =
                         "Access-Control-Allow-Origin: *\r\n" +
                         "Access-Control-Allow-Methods: POST, GET, OPTIONS\r\n" +
-                        "Access-Control-Allow-Headers: Content-Type, " + HttpTokenHeader + "\r\n";
+                        "Access-Control-Allow-Headers: Content-Type, " + HttpTokenHeader + ", X-Revit-Client\r\n";
 
                     string responseBody;
                     int statusCode;
@@ -278,6 +359,7 @@ namespace revit_mcp_plugin.Core
                     {
                         int bodyStart = requestText.IndexOf("\r\n\r\n") + 4;
                         string jsonBody = requestText.Substring(bodyStart);
+                        NoteClient(requestText, jsonBody);
                         responseBody = ProcessJsonRPCRequest(jsonBody);
                         statusCode = 200;
                     }

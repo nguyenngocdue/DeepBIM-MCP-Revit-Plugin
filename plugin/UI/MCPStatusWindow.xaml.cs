@@ -6,12 +6,14 @@ using System.IO;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Shell;
+using System.Windows.Threading;
 
 namespace revit_mcp_plugin.UI
 {
     public partial class MCPStatusWindow : Window
     {
         private readonly UIApplication _uiApp;
+        private readonly DispatcherTimer _presenceTimer;
 
         private static readonly SolidColorBrush AccentBrush = new SolidColorBrush(Color.FromRgb(0x59, 0xDC, 0xCB));
         private static readonly SolidColorBrush RedBrush = new SolidColorBrush(Color.FromRgb(0xCC, 0x33, 0x33));
@@ -32,6 +34,14 @@ namespace revit_mcp_plugin.UI
             RootBorder.SizeChanged += (s, _) => UpdateClip();
 
             Loaded += OnLoaded;
+            _presenceTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+            _presenceTimer.Tick += (s, ev) => RefreshZonix();
+            SocketService.Instance.ClientSeen += OnClientSeen;
+            Closed += (s, ev) =>
+            {
+                _presenceTimer.Stop();
+                SocketService.Instance.ClientSeen -= OnClientSeen;
+            };
 
             PluginDirText.Text = PathManager.GetPluginDirectoryPath();
             AppendLog($"Plugin: {PathManager.GetPluginDirectoryPath()}");
@@ -40,6 +50,8 @@ namespace revit_mcp_plugin.UI
             Loaded += (s, e) =>
             {
                 RefreshStatus();
+                RefreshZonix();
+                _presenceTimer.Start();
                 // Auto-start when opening panel if not running — so Cursor/Claude tools can connect without clicking Start
                 if (!SocketService.Instance.IsRunning)
                 {
@@ -64,6 +76,51 @@ namespace revit_mcp_plugin.UI
             Activated += (s, e) => RefreshStatus();
 
             RefreshStatus();
+            RefreshZonix();
+        }
+
+        private void OnClientSeen()
+        {
+            var seen = SocketService.Instance.LastClient;
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (seen != null)
+                    AppendLog($"{seen.Name} called {seen.Method}");
+                RefreshZonix();
+            }));
+        }
+
+        private void RefreshZonix()
+        {
+            var zonix = SocketService.Instance.LastZonix;
+            if (zonix == null)
+            {
+                ZonixIndicator.Fill = GrayBrush;
+                ZonixText.Text = "Not connected";
+                ZonixText.Foreground = new SolidColorBrush(Color.FromRgb(0x71, 0x71, 0x7A));
+                return;
+            }
+
+            var age = DateTime.UtcNow - zonix.Utc;
+            if (zonix.IsFresh)
+            {
+                ZonixIndicator.Fill = AccentBrush;
+                ZonixText.Text = $"Connected · {FormatAge(age)} · {zonix.Method}";
+                ZonixText.Foreground = AccentBrush;
+            }
+            else
+            {
+                ZonixIndicator.Fill = GrayBrush;
+                ZonixText.Text = $"Last seen {zonix.Utc.ToLocalTime():HH:mm:ss} · {FormatAge(age)} ago";
+                ZonixText.Foreground = new SolidColorBrush(Color.FromRgb(0x71, 0x71, 0x7A));
+            }
+        }
+
+        private static string FormatAge(TimeSpan age)
+        {
+            if (age.TotalSeconds < 60) return $"{Math.Max(0, (int)age.TotalSeconds)}s";
+            if (age.TotalMinutes < 60) return $"{(int)age.TotalMinutes} min";
+            return $"{(int)age.TotalHours} h";
         }
 
         private void OnLoaded(object sender, RoutedEventArgs e)

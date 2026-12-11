@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Reflection;
 using Autodesk.Revit.UI;
+using Autodesk.Revit.UI.Events;
 using revit_mcp_plugin.Utils;
 
 namespace revit_mcp_plugin.Core
@@ -11,6 +12,9 @@ namespace revit_mcp_plugin.Core
         private const string TabName = "DeepBim-MCP";
         private const string PanelNameServer = "Server";
         private const string PanelNameTools = "Tools";
+        private PushButton _connectButton;
+        private bool _ribbonLinked;
+        private string _ribbonName = "";
 
         public Result OnStartup(UIControlledApplication application)
         {
@@ -42,7 +46,8 @@ namespace revit_mcp_plugin.Core
             toggleButton.ToolTip = "Start or stop MCP server connection";
             toggleButton.LargeImage = RibbonIconHelper.GetLargeImage("mcp");
             toggleButton.Image = RibbonIconHelper.GetSmallImage("mcp");
-            mcpPanel.AddItem(toggleButton);
+            _connectButton = mcpPanel.AddItem(toggleButton) as PushButton;
+            application.Idling += OnIdling;
 
             PushButtonData settingsButton = new PushButtonData(
                 "ID_MCP_SETTINGS",
@@ -98,11 +103,44 @@ namespace revit_mcp_plugin.Core
             catch { /* the user can still click Connect to Zonix */ }
         }
 
+        private void OnIdling(object sender, IdlingEventArgs e)
+        {
+            try
+            {
+                var seen = SocketService.Instance.LastClient;
+                bool linked = seen != null && seen.IsFresh;
+                string name = linked ? seen.Name : "";
+                if (linked == _ribbonLinked && name == _ribbonName) return;
+                _ribbonLinked = linked;
+                _ribbonName = name;
+                if (_connectButton == null) return;
+                if (linked)
+                {
+                    string label = name.Length <= 12 ? name : name.Substring(0, 12);
+                    _connectButton.ItemText = label + "\r\nlinked";
+                    _connectButton.ToolTip = name + " is reaching this Revit (" + seen.Method + ").";
+                    _connectButton.LargeImage = RibbonIconHelper.GetLargeImage("linked");
+                    _connectButton.Image = RibbonIconHelper.GetSmallImage("linked");
+                }
+                else
+                {
+                    _connectButton.ItemText = "Connect\r\nServer";
+                    _connectButton.ToolTip = seen == null
+                        ? "Start or stop MCP server connection"
+                        : "Last caller " + seen.Name + " at " + seen.Utc.ToLocalTime().ToString("HH:mm:ss") + ". Open the panel to check Zonix.";
+                    _connectButton.LargeImage = RibbonIconHelper.GetLargeImage("mcp");
+                    _connectButton.Image = RibbonIconHelper.GetSmallImage("mcp");
+                }
+            }
+            catch { }
+        }
+
         public Result OnShutdown(UIControlledApplication application)
         {
             try { ZonixLink.Instance.Shutdown(); } catch { }
             try
             {
+                application.Idling -= OnIdling;
                 if (SocketService.Instance.IsRunning)
                 {
                     SocketService.Instance.Stop();

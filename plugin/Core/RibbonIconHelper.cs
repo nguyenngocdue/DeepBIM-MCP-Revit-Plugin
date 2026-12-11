@@ -12,6 +12,8 @@ namespace revit_mcp_plugin.Core
     {
         private static readonly Color AccentColor = Color.FromRgb(0x59, 0xDC, 0xCB);
         private static readonly Color AccentDark = Color.FromRgb(0x2F, 0xB3, 0xA5);
+        private static readonly Color LinkedColor = Color.FromRgb(0x16, 0xA3, 0x4A);
+        private static readonly Color LinkedDark = Color.FromRgb(0x15, 0x80, 0x3D);
 
         private const string SegoeMdl2 = "Segoe MDL2 Assets";
 
@@ -71,8 +73,9 @@ namespace revit_mcp_plugin.Core
                 double y = (size - formattedText.Height) / 2;
 
                 var bgRect = new Rect(0, 0, size, size);
-                var bgBrush = new SolidColorBrush(AccentColor);
-                var borderBrush = new SolidColorBrush(AccentDark);
+                bool linked = kind == "linked";
+                var bgBrush = new SolidColorBrush(linked ? LinkedColor : AccentColor);
+                var borderBrush = new SolidColorBrush(linked ? LinkedDark : AccentDark);
                 dc.DrawRoundedRectangle(bgBrush, new Pen(borderBrush, size > 20 ? 1 : 0.5), bgRect, size * 0.2, size * 0.2);
                 dc.DrawText(formattedText, new Point(x, y));
             }
